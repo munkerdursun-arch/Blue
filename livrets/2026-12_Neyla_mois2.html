@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Neyla · Mois 2 · Décembre 2026</title>
+<style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #fff; }
+body { font-family: Inter, "DejaVu Sans", sans-serif; color: #222; font-size: 9.6pt; line-height: 1.38;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { width: 210mm; height: 297mm; padding: 11mm 15mm 12mm; position: relative; overflow: hidden;
+  break-after: page; display: flex; flex-direction: column; }
+.ph-head { display: flex; justify-content: space-between; font-size: 8pt; color: #777;
+  border-bottom: 0.5mm solid #1B6E86; padding-bottom: 1.5mm; margin-bottom: 4mm; }
+.ph-head b { color: #1B6E86; }
+.ph-foot { position: absolute; bottom: 6mm; left: 0; right: 0; text-align: center; font-size: 8pt; color: #888; }
+.body { flex: 1; }
+h1 { font-size: 17pt; margin: 0 0 2.5mm; color: #1B6E86; font-weight: 800; letter-spacing: -0.2pt; }
+h1.papa { margin-top: 6mm; padding-top: 4mm; border-top: 0.3mm solid #ccc; }
+h2 { font-size: 12pt; margin: 5mm 0 2mm; color: #222; }
+h3 { font-size: 10pt; margin: 3mm 0 1mm; color: #1B6E86; }
+p { margin: 0 0 2mm; }
+.lead { color: #444; margin-bottom: 4mm; }
+.mini { font-size: 8.2pt; color: #555; line-height: 1.35; }
+.tk { font-weight: 700; color: #111; }
+.ph { color: #666; font-style: italic; font-weight: 400; }
+.acc { color: #1B6E86; }
+.cb { display: inline-block; width: 3.6mm; height: 3.6mm; border: 0.45mm solid #1B6E86; border-radius: 0.8mm;
+  vertical-align: -0.6mm; margin-right: 1mm; background: #fff; }
+.fill { display: inline-block; min-width: 45mm; border-bottom: 0.3mm solid #999; height: 5mm; vertical-align: bottom; }
+.fill.short { min-width: 14mm; }
+.wl { border-bottom: 0.3mm solid #bbb; height: 7mm; }
+
+/* couverture */
+.cover { padding: 22mm 22mm 18mm; }
+.cv-top { font-size: 10pt; letter-spacing: 2pt; text-transform: uppercase; color: #777; }
+.cv-month { margin-top: 14mm; font-size: 58pt; font-weight: 800; color: #111; line-height: 1; }
+.cv-month small { display: block; font-size: 16pt; font-weight: 500; color: #666; margin-top: 3mm; }
+.cv-name { margin-top: 10mm; font-size: 26pt; font-weight: 700; color: #1B6E86; }
+.cv-letters { margin-top: 10mm; display: flex; flex-wrap: wrap; gap: 2.5mm; }
+.cv-letters span { width: 13mm; height: 13mm; border: 0.5mm solid #1B6E86; border-radius: 2mm; display: flex;
+  align-items: center; justify-content: center; font-size: 17pt; font-weight: 700; color: #1B6E86; }
+.cv-letters span:nth-child(3n+1) { background: #1B6E86; color: #fff; }
+.cv-theme { margin-top: 12mm; font-size: 24pt; font-weight: 800; line-height: 1.15; }
+.cv-theme small { display: block; font-size: 9pt; font-weight: 600; letter-spacing: 1.5pt; text-transform: uppercase; color: #888; margin-bottom: 1.5mm; }
+.cv-theme span { font-size: 14pt; font-weight: 500; color: #444; }
+.cv-goals { margin-top: 10mm; background: #E6F1F4; border-radius: 3mm; padding: 5mm 7mm; }
+.cv-goals h3 { margin: 0 0 2mm; font-size: 11pt; }
+.cv-goals ol { margin: 0; padding-left: 5mm; font-size: 11pt; line-height: 1.6; }
+.cv-foot { position: absolute; bottom: 16mm; left: 22mm; right: 22mm; font-size: 9pt; color: #666;
+  border-top: 0.3mm solid #ccc; padding-top: 3mm; }
+
+/* programme */
+.note { background: #E6F1F4; border-radius: 2mm; padding: 3mm 4mm; font-size: 8.8pt; margin-bottom: 4mm; }
+.week { margin-bottom: 6mm; }
+.whead { display: flex; align-items: baseline; gap: 3mm; }
+.wnum { background: #1B6E86; color: #fff; font-weight: 700; font-size: 8.5pt; padding: 0.8mm 2.5mm; border-radius: 1mm; }
+.wtitle { font-size: 14pt; font-weight: 800; }
+.wsub { color: #666; }
+.winfo { display: flex; gap: 6mm; font-size: 8.6pt; color: #555; margin: 1.5mm 0 2mm; }
+table { border-collapse: collapse; width: 100%; }
+.prog th { text-align: left; font-size: 8pt; color: #777; font-weight: 600; border-bottom: 0.4mm solid #999; padding: 1mm 1.5mm; }
+.prog td { border-bottom: 0.2mm solid #ddd; padding: 1.25mm 1.5mm; }
+.prog td.d { width: 17mm; color: #555; } .prog td.c { width: 10mm; color: #1B6E86; font-weight: 700; }
+.prog td.t { width: 16mm; color: #555; } .prog td.k { width: 10mm; text-align: center; }
+
+/* imagier */
+.lgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5mm; }
+.lcell { border: 0.3mm solid #bbb; border-radius: 2mm; padding: 2mm 2.5mm; display: grid;
+  grid-template-columns: 15mm 1fr; grid-template-rows: auto auto 1fr; column-gap: 2mm; min-height: 42mm; }
+.lbig { grid-row: 1 / 3; font-size: 20pt; font-weight: 800; color: #1B6E86; line-height: 1.1; }
+.lword b { font-size: 12pt; display: block; } .lword span { display: block; font-size: 8pt; }
+.lsound { font-size: 7.6pt; color: #666; grid-column: 1 / 3; margin-top: 1mm; }
+.ldraw { grid-column: 1 / 3; border: 0.3mm dashed #ccc; border-radius: 1.5mm; margin-top: 1.5mm; min-height: 14mm; }
+.lcell.tip { display: block; background: #E6F1F4; border: none; font-size: 9pt; }
+.alpha { display: flex; flex-wrap: wrap; gap: 1.2mm; margin-bottom: 2mm; }
+.alpha span, .key { width: 8.6mm; height: 9mm; border: 0.3mm solid #bbb; border-radius: 1mm; display: inline-flex;
+  align-items: center; justify-content: center; font-weight: 700; font-size: 11pt; color: #999; }
+.key { width: 5.5mm; height: 5.5mm; font-size: 8pt; vertical-align: middle; }
+.alpha span.on, .key.on { background: #1B6E86; color: #fff; border-color: #1B6E86; }
+.alpha span.sp, .key.sp { border: 0.5mm dashed #333; color: #333; }
+
+/* lexique */
+.vcols { column-count: 2; column-gap: 7mm; }
+.vblock { break-inside: avoid; margin-bottom: 2mm; }
+.vblock h3 { margin-top: 0; }
+.voc td { padding: 0.9mm 1mm; border-bottom: 0.2mm solid #e2e2e2; vertical-align: top; font-size: 8.8pt; }
+.voc td.tk { white-space: nowrap; } .voc td.ph { font-size: 8.2pt; }
+.nums { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1.5mm; margin-bottom: 2mm; }
+.nums div { border: 0.3mm solid #ccc; border-radius: 1.5mm; padding: 1.5mm; text-align: center; }
+.nums b { display: block; font-size: 14pt; color: #1B6E86; } .nums span { display: block; font-size: 8.4pt; }
+
+/* séquences */
+.shead { font-size: 11pt; margin-bottom: 1mm; }
+.tag { font-size: 8pt; color: #777; text-transform: uppercase; letter-spacing: 1pt; margin-bottom: 2.5mm; }
+.card { border: 0.3mm solid #bdbdbd; border-left: 1.2mm solid #1B6E86; border-radius: 2mm; padding: 2.2mm 3.5mm 2mm;
+  margin-bottom: 2.4mm; break-inside: avoid; }
+.chead { display: flex; align-items: baseline; gap: 2.5mm; margin-bottom: 0.8mm; }
+.code { font-weight: 800; color: #1B6E86; font-size: 10pt; }
+.ctitle { font-weight: 800; font-size: 11pt; flex: 1; }
+.cmeta { font-size: 8.4pt; color: #555; white-space: nowrap; background: #f1f1f1; border-radius: 1mm; padding: 0.3mm 1.8mm; }
+.lbl { font-size: 7.4pt; text-transform: uppercase; letter-spacing: 0.6pt; color: #888; font-weight: 700; margin-right: 1mm; }
+.cline { font-size: 8.8pt; color: #444; }
+.duo { float: right; font-size: 8pt; color: #1B6E86; font-weight: 600; }
+.cons { font-weight: 600; margin: 0.6mm 0; }
+.steps { margin: 0.5mm 0 0; padding-left: 4.5mm; font-size: 9pt; }
+.steps li { margin-bottom: 0.3mm; }
+.ws { margin-top: 1.5mm; }
+.wsrow { display: flex; gap: 3mm; align-items: stretch; }
+.wsrow > * { flex: 1; }
+.done { font-size: 8.2pt; color: #444; white-space: nowrap; margin-left: 1mm; }
+.ws-trace { display: flex; flex-direction: column; gap: 1mm; }
+.trace { height: 11mm; border-bottom: 0.3mm solid #999; border-top: 0.2mm dashed #ddd; position: relative; overflow: hidden; }
+.trace span { position: absolute; bottom: -1.6mm; left: 1mm; font-size: 25pt; letter-spacing: 3.2mm; color: #c8c8c8; font-weight: 300; }
+.drawbox { border: 0.3mm dashed #aaa; border-radius: 1.5mm; position: relative; }
+.drawbox span { position: absolute; top: 1mm; left: 2mm; font-size: 7.8pt; color: #888; }
+.readlist { display: flex; flex-wrap: wrap; gap: 2mm; align-content: center; }
+.readlist span { border: 0.3mm solid #ccc; border-radius: 1.5mm; padding: 0.3mm 2mm; font-size: 11pt; font-weight: 600; }
+.readlist.big span { font-size: 15pt; }
+.calc { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5mm 6mm; }
+.calc div { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 0.2mm solid #e2e2e2; }
+.calc .op { font-size: 13pt; font-weight: 600; } .calc .tro { font-size: 8.2pt; color: #666; font-style: italic; }
+.numgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.2mm; }
+.numgrid div { border: 0.3mm solid #ccc; border-radius: 1.2mm; text-align: center; padding: 0.6mm; }
+.numgrid b { color: #1B6E86; font-size: 11pt; display: block; } .numgrid span { font-size: 8.4pt; }
+.idcard { display: flex; gap: 3mm; border: 0.4mm solid #1B6E86; border-radius: 2mm; padding: 2mm; }
+.idphoto { width: 20mm; height: 22mm; border: 0.3mm dashed #aaa; font-size: 7.5pt; color: #999; display: flex; align-items: center; justify-content: center; text-align: center; }
+.idtxt { flex: 1; display: flex; flex-direction: column; justify-content: space-around; }
+.flag { width: 48mm; height: 32mm; flex: 0 0 48mm !important; }
+.phrases { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4mm 5mm; }
+.phrases div { display: flex; align-items: baseline; gap: 1.5mm; }
+.phrases b { font-size: 12pt; } .phrases span { font-size: 8pt; color: #777; margin-left: auto; }
+.dictee { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2mm; }
+.dictee div { height: 10mm; border-bottom: 0.4mm solid #999; border-left: 0.2mm dashed #ddd; }
+.choice { display: flex; gap: 6mm; align-items: center; }
+.bilan { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8mm 5mm; font-size: 9pt; }
+
+/* hymne */
+.vers { border: 0.3mm solid #bbb; border-radius: 2mm; padding: 4mm 5mm; margin-bottom: 4mm; }
+.vnum { font-weight: 800; color: #1B6E86; font-size: 10pt; } .vnum small { color: #888; font-weight: 500; margin-left: 2mm; }
+.vtxt { font-size: 16pt; font-weight: 700; margin: 1.5mm 0; line-height: 1.3; }
+.vph { font-size: 11pt; font-style: italic; color: #555; margin-bottom: 2.5mm; }
+.vchunks { display: flex; flex-wrap: wrap; gap: 1.5mm; }
+.vchunks span { border: 0.3mm solid #ddd; border-radius: 1.2mm; padding: 1mm 2mm; text-align: center; }
+.vchunks b { display: block; font-size: 10pt; } .vchunks i { font-size: 8pt; color: #666; }
+.sens { background: #E6F1F4; border-radius: 2mm; padding: 3mm 5mm; margin-bottom: 4mm; }
+.sens h3 { margin-top: 0; } .sens p { font-size: 11pt; } .sens p.mini { font-size: 8.4pt; }
+.warn { border: 0.4mm solid #333; border-radius: 2mm; padding: 3mm 4mm; font-size: 8.8pt; margin-bottom: 3mm; }
+.tip2 { font-size: 9pt; color: #444; }
+
+/* jetons */
+.tokens th { font-size: 8.5pt; color: #666; padding: 1mm; }
+.tokens tbody th { text-align: left; color: #222; width: 20mm; font-size: 8.5pt; }
+.tokens td { padding: 1mm; text-align: center; }
+.tok { width: 11mm; height: 11mm; border: 0.5mm solid #1B6E86; border-radius: 50%; margin: auto; position: relative; }
+.tok small { position: absolute; top: 0.6mm; left: 0; right: 0; font-size: 6.5pt; color: #aaa; }
+.tok.bonus { border-style: dashed; background: #E6F1F4; }
+.tokrow { display: flex; gap: 5mm; margin-top: 4mm; }
+.box { flex: 1; border: 0.3mm solid #bbb; border-radius: 2mm; padding: 3mm 4mm; }
+.box h3 { margin-top: 0; }
+.big-fill { font-size: 14pt; font-weight: 700; margin: 2mm 0 3mm; }
+.nw { white-space: nowrap; }
+.oneline { white-space: nowrap; font-size: 8.3pt; }
+.verif { margin-top: 3mm; font-size: 8.8pt; font-weight: 600; border-top: 0.3mm solid #ccc; padding-top: 2mm; }
+.counter { display: flex; gap: 1.8mm; margin-bottom: 2mm; }
+.cnt { width: 9mm; height: 9mm; border: 0.4mm solid #1B6E86; border-radius: 50%; position: relative; }
+.cnt small { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 7pt; color: #bbb; }
+.journal th { font-size: 8pt; color: #666; text-align: left; border-bottom: 0.4mm solid #999; padding: 1mm; }
+.journal td { border-bottom: 0.2mm solid #ccc; height: 7.5mm; }
+.reserve { margin-top: 4mm; background: #E6F1F4; border-radius: 2mm; padding: 3mm 4mm; }
+
+/* catalogue + papa */
+.cat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+.cat > div { border: 0.3mm solid #bbb; border-radius: 2mm; padding: 2.5mm 3.5mm; }
+.cat h3 { margin: 0; } .cat .ex { color: #aaa; font-style: italic; margin: 1mm 0 0; }
+.pcols { display: grid; grid-template-columns: 1fr 1fr; gap: 7mm; font-size: 9pt; }
+.pcols h3:first-child { margin-top: 0; }
+.pcols ul { margin: 0; padding-left: 4mm; } .pcols li { margin-bottom: 0.8mm; }
+
+/* décembre : niveau renforcé */
+.defi { margin-top: 1.2mm; font-size: 8.6pt; background: #E6F1F4; border-radius: 1mm; padding: 0.8mm 2mm; }
+.defi b { color: #1B6E86; }
+.story { border: 0.4mm solid #1B6E86; border-radius: 2mm; padding: 2mm 3mm; }
+.sttl { font-weight: 800; color: #1B6E86; font-size: 10pt; }
+.sttxt { font-size: 12pt; line-height: 1.55; margin: 1mm 0; }
+.qs { display: flex; flex-direction: column; gap: 1mm; }
+.qs div { display: flex; gap: 2mm; align-items: baseline; }
+.q { font-weight: 700; white-space: nowrap; }
+.ans { display: inline-block; flex: 1; min-width: 40mm; border-bottom: 0.3mm solid #999; height: 5mm; }
+.probs p { display: flex; gap: 2mm; align-items: baseline; margin: 0 0 1.5mm; font-size: 9.6pt; }
+.probs p.mini { display: block; font-size: 8pt; }
+.clocks { display: flex; gap: 6mm; }
+.clk { text-align: center; } .clk svg { width: 24mm; height: 24mm; display: block; margin: auto; }
+.clk span { font-size: 8.4pt; }
+.ftab { width: 100%; font-size: 9.6pt; }
+.ftab th { text-align: left; font-size: 8pt; color: #777; border-bottom: 0.4mm solid #999; padding: 0.6mm 1mm; }
+.ftab td { border-bottom: 0.2mm solid #ccc; padding: 0.8mm 1mm; height: 6mm; }
+.ftab td.tk { width: 35%; }
+.cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+.months { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1.2mm; }
+.months span { border: 0.3mm solid #ccc; border-radius: 1.2mm; text-align: center; padding: 0.8mm; }
+.months b { display: block; font-size: 10pt; } .months i { font-size: 7.6pt; color: #666; }
+.agrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2mm; }
+.ac { border: 0.4mm solid #1B6E86; border-radius: 2mm; padding: 1.5mm 2mm; display: flex; flex-direction: column; min-height: 30mm; }
+.ac.nov { border-color: #ccc; background: #f3f3f3; }
+.ac b { font-size: 20pt; color: #1B6E86; line-height: 1.1; } .ac.nov b { color: #777; }
+.ac .an { font-size: 8.6pt; font-weight: 700; } .ac .as { font-size: 8pt; color: #555; } .ac .aw { font-size: 8.6pt; font-style: italic; margin-top: auto; }
+.tipbox { background: #E6F1F4; border-radius: 2mm; padding: 3mm 4mm; margin-top: 4mm; font-size: 9pt; }
+.defibox { display: flex; flex-wrap: wrap; gap: 1.5mm; }
+.defibox span { border: 0.4mm solid #1B6E86; border-radius: 1mm; padding: 0.5mm 1.5mm; font-size: 8pt; color: #ccc; }
+.vers.old { border-style: dashed; } .vtxt.small { font-size: 12pt; }
+</style></head><body>
+<section class="page cover">
+  <div class="cv-top">Livret mensuel de turc · Mois 2 · niveau renforcé</div>
+  <div class="cv-month"><span>Aralık</span><small>Décembre 2026</small></div>
+  <div class="cv-name">Neyla Güler</div>
+  <div class="cv-letters"><span>C</span><span>Ç</span><span>Ş</span><span>I</span><span>Ö</span><span>Ü</span><span>Ğ</span><span>J</span></div>
+  <div class="cv-theme"><small>Thème du mois</small>L'hiver, le temps qui passe<br><span>Les 29 lettres, les jours, les mois, l'heure et mes premières histoires</span></div>
+  <div class="cv-goals"><h3>Mes 3 objectifs</h3><ol>
+    <li>Connaître les 29 lettres turques, leur son et leur nom.</li>
+    <li>Lire seule un petit texte de 5 phrases et répondre à des questions en turc.</li>
+    <li>Compter jusqu'à 100, lire l'heure et résoudre des problèmes en turc.</li></ol></div>
+  <div class="cv-foot">Ce livret appartient à : <b>Neyla</b> &nbsp;·&nbsp; 4 semaines · 36 séquences · un défi expert ★★ sur chaque carte</div>
+</section>
+<section class="page ">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Programme hebdomadaire</span></header>
+  <div class="body"><h1>Programme du mois</h1><div class="note">
+<b>Rythme :</b> 1 séquence de 10 à 15 min les soirs de semaine ; 2 séquences de 15 min le samedi et 2 séquences de 15 min le dimanche
+(30 min par jour, soit 1&nbsp;h pour le <span class="nw">week-end</span>). <b>Niveau :</b> ce mois-ci, on passe à un niveau proche du CE1-CE2 ; chaque carte a un
+<b>défi expert ★★</b>, facultatif, pour quand c'est trop facile. <b>Du 1er au 6 décembre :</b> révision libre de novembre.
+<b>Fêtes :</b> les 24, 25, 31 décembre et 1er janvier, les séquences peuvent être décalées. ★ = possible avec Nevra.</div>
+<div class="week">
+  <div class="whead"><span class="wnum">Semaine 1</span><span class="wtitle">Kış geldi !</span><span class="wsub">L'hiver est arrivé</span></div>
+  <div class="winfo"><span>lundi 7 → dimanche 13 décembre</span><span>Lettres : <b>C · Ç · S · Ş (+ D, R)</b></span>
+    <span>Mot de passe : <b class="acc">Çarşamba</b></span></div>
+  <table class="prog"><thead><tr><th>Jour</th><th>N°</th><th>Séquence</th><th>Durée</th><th>Fait</th></tr></thead>
+  <tbody><tr><td class="d">Lun 7</td><td class="c">1·1</td><td>Le piège du C</td><td class="t">10 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Mar 8</td><td class="c">1·2</td><td>S ou Ş ?</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Mer 9</td><td class="c">1·3</td><td>Les jours de la semaine</td><td class="t">10 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Jeu 10</td><td class="c">1·4</td><td>Les dizaines jusqu'à 50</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Ven 11</td><td class="c">1·5</td><td>Un, deux, des… : -lar / -ler</td><td class="t">10 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Sam 12</td><td class="c">1·6</td><td>Lecture : Kış geldi</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Sam 12</td><td class="c">1·7</td><td>La course des jours</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Dim 13</td><td class="c">1·8</td><td>Problèmes d'hiver</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Dim 13</td><td class="c">1·9</td><td>Mon seuil et mon plan d'épargne</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr></tbody></table>
+</div>
+<div class="week">
+  <div class="whead"><span class="wnum">Semaine 2</span><span class="wtitle">Vücudum</span><span class="wsub">Mon corps</span></div>
+  <div class="winfo"><span>lundi 14 → dimanche 20 décembre</span><span>Lettres : <b>I (ı) · Ö · Ü · Y · Z</b></span>
+    <span>Mot de passe : <b class="acc">Kırmızı balık</b></span></div>
+  <table class="prog"><thead><tr><th>Jour</th><th>N°</th><th>Séquence</th><th>Durée</th><th>Fait</th></tr></thead>
+  <tbody><tr><td class="d">Lun 14</td><td class="c">2·1</td><td>Le I sans point : ı</td><td class="t">10 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Mar 15</td><td class="c">2·2</td><td>Ö et Ü</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Mer 16</td><td class="c">2·3</td><td>Neyla, maîtresse du corps</td><td class="t">10 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Jeu 17</td><td class="c">2·4</td><td>Les dizaines jusqu'à 100</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Ven 18</td><td class="c">2·5</td><td>Y et Z</td><td class="t">10 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Sam 19</td><td class="c">2·6</td><td>Var ou yok ?</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Sam 19</td><td class="c">2·7</td><td>Twister : gauche ou droite ?</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Dim 20</td><td class="c">2·8</td><td>Lecture : Pamuk</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Dim 20</td><td class="c">2·9</td><td>Les premières multiplications</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr></tbody></table>
+</div></div>
+  <footer class="ph-foot">2</footer>
+</section>
+<section class="page ">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Programme hebdomadaire</span></header>
+  <div class="body">
+<div class="week">
+  <div class="whead"><span class="wnum">Semaine 3</span><span class="wtitle">Saat kaç ?</span><span class="wsub">Quelle heure est-il ?</span></div>
+  <div class="winfo"><span>lundi 21 → dimanche 27 décembre</span><span>Lettres : <b>G · Ğ · H · F · P</b></span>
+    <span>Mot de passe : <b class="acc">Saat kaç ?</b></span></div>
+  <table class="prog"><thead><tr><th>Jour</th><th>N°</th><th>Séquence</th><th>Durée</th><th>Fait</th></tr></thead>
+  <tbody><tr><td class="d">Lun 21</td><td class="c">3·1</td><td>G dur et ğ muet</td><td class="t">10 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Mar 22</td><td class="c">3·2</td><td>Quelle heure est-il ?</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Mer 23</td><td class="c">3·3</td><td>H, F, P : la phrase rigolote</td><td class="t">10 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Jeu 24</td><td class="c">3·4</td><td>Ma journée en turc</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Ven 25</td><td class="c">3·5</td><td>Kurt, saat kaç ?</td><td class="t">10 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Sam 26</td><td class="c">3·6</td><td>Les mois de l'année</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Sam 26</td><td class="c">3·7</td><td>La course aux calculs</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Dim 27</td><td class="c">3·8</td><td>L'hymne, vers 3</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Dim 27</td><td class="c">3·9</td><td>Problèmes de temps</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr></tbody></table>
+</div>
+<div class="week">
+  <div class="whead"><span class="wnum">Semaine 4</span><span class="wtitle">Mutlu yıllar !</span><span class="wsub">Bonne année !</span></div>
+  <div class="winfo"><span>lundi 28 décembre → dimanche 3 janvier</span><span>Lettres : <b>J · V · les 29 lettres</b></span>
+    <span>Mot de passe : <b class="acc">Mutlu yıllar</b></span></div>
+  <table class="prog"><thead><tr><th>Jour</th><th>N°</th><th>Séquence</th><th>Durée</th><th>Fait</th></tr></thead>
+  <tbody><tr><td class="d">Lun 28</td><td class="c">4·1</td><td>J, V et le nom des lettres</td><td class="t">10 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Mar 29</td><td class="c">4·2</td><td>Le dictionnaire</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Mer 30</td><td class="c">4·3</td><td>Le compte à rebours de 100</td><td class="t">10 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Jeu 31</td><td class="c">4·4</td><td>Lecture : Yılbaşı</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Ven 1er</td><td class="c">4·5</td><td>Les devinettes</td><td class="t">10 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Sam 2</td><td class="c">4·6</td><td>Le budget du Nouvel An</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Sam 2</td><td class="c">4·7</td><td>L'hymne, vers 4 : la strophe complète</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Dim 3</td><td class="c">4·8</td><td>Le grand quiz du mois</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr><tr><td class="d">Dim 3</td><td class="c">4·9</td><td>Mon bilan et mon seuil de janvier</td><td class="t">15 min</td><td class="k"><i class="cb"></i></td></tr></tbody></table>
+</div></div>
+  <footer class="ph-foot">3</footer>
+</section>
+<section class="page ">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Alphabet</span></header>
+  <div class="body"><h1>Mon alphabet complet : 29 lettres</h1>
+<p class="lead">Chaque case : la lettre, <b>son nom</b> en turc (pour épeler), son son, et un mot-exemple. Les cases grisées sont les
+lettres de novembre ; toutes les autres arrivent ce mois-ci.</p>
+<div class="agrid"><div class="ac nov"><b>A</b><span class="an">a</span><span class="as">[a]</span><span class="aw">araba</span></div><div class="ac nov"><b>B</b><span class="an">be</span><span class="as">[b]</span><span class="aw">balon</span></div><div class="ac"><b>C</b><span class="an">ce</span><span class="as">[dj]</span><span class="aw">ceket</span></div><div class="ac"><b>Ç</b><span class="an">çe</span><span class="as">[tch]</span><span class="aw">çizme</span></div><div class="ac"><b>D</b><span class="an">de</span><span class="as">[d]</span><span class="aw">diş</span></div><div class="ac nov"><b>E</b><span class="an">e</span><span class="as">[è]</span><span class="aw">elma</span></div><div class="ac"><b>F</b><span class="an">fe</span><span class="as">[f]</span><span class="aw">fil</span></div><div class="ac"><b>G</b><span class="an">ge</span><span class="as">[gu]</span><span class="aw">gül</span></div><div class="ac"><b>Ğ</b><span class="an">yumuşak ge</span><span class="as">muet</span><span class="aw">dağ</span></div><div class="ac"><b>H</b><span class="an">he</span><span class="as">[h] soufflé</span><span class="aw">hava</span></div><div class="ac"><b>I</b><span class="an">ı</span><span class="as">≈ [eu]</span><span class="aw">ışık</span></div><div class="ac nov"><b>İ</b><span class="an">i</span><span class="as">[i]</span><span class="aw">inek</span></div><div class="ac"><b>J</b><span class="an">je</span><span class="as">[j]</span><span class="aw">jeton</span></div><div class="ac nov"><b>K</b><span class="an">ke</span><span class="as">[k]</span><span class="aw">kedi</span></div><div class="ac nov"><b>L</b><span class="an">le</span><span class="as">[l]</span><span class="aw">lale</span></div><div class="ac nov"><b>M</b><span class="an">me</span><span class="as">[m]</span><span class="aw">masa</span></div><div class="ac nov"><b>N</b><span class="an">ne</span><span class="as">[n]</span><span class="aw">nar</span></div><div class="ac nov"><b>O</b><span class="an">o</span><span class="as">[o]</span><span class="aw">okul</span></div><div class="ac"><b>Ö</b><span class="an">ö</span><span class="as">[eu]</span><span class="aw">ördek</span></div><div class="ac"><b>P</b><span class="an">pe</span><span class="as">[p]</span><span class="aw">pasta</span></div><div class="ac"><b>R</b><span class="an">re</span><span class="as">[r] roulé</span><span class="aw">renk</span></div><div class="ac"><b>S</b><span class="an">se</span><span class="as">[ss]</span><span class="aw">su</span></div><div class="ac"><b>Ş</b><span class="an">şe</span><span class="as">[ch]</span><span class="aw">şapka</span></div><div class="ac nov"><b>T</b><span class="an">te</span><span class="as">[t]</span><span class="aw">top</span></div><div class="ac nov"><b>U</b><span class="an">u</span><span class="as">[ou]</span><span class="aw">uçak</span></div><div class="ac"><b>Ü</b><span class="an">ü</span><span class="as">[u]</span><span class="aw">üç</span></div><div class="ac"><b>V</b><span class="an">ve</span><span class="as">[v]</span><span class="aw">vazo</span></div><div class="ac"><b>Y</b><span class="an">ye</span><span class="as">[y]</span><span class="aw">yıldız</span></div><div class="ac"><b>Z</b><span class="an">ze</span><span class="as">[z]</span><span class="aw">zil</span></div></div>
+<div class="tipbox"><b>À retenir :</b> une lettre = un son, toujours. Les 6 lettres propres au turc : Ç [tch], Ğ (muet, jamais au début d'un mot),
+I sans point (≈ « eu »), Ö [eu], Ş [ch], Ü [u]. Les pièges pour une lectrice française : C = [dj], S = [ss] (jamais [z]),
+G = [gu] (jamais [j]), U = [ou], E = [è]. Il n'y a pas de Q, W ni X.
+<br><span class="mini">Mot nouveau : renk « rènnk » = couleur. Ordre alphabétique turc : c avant ç, ı avant i, o avant ö, s avant ş, u avant ü.</span></div></div>
+  <footer class="ph-foot">4</footer>
+</section>
+<section class="page ">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Lexique</span></header>
+  <div class="body"><h1>Mes mots de décembre</h1>
+<p class="lead">La prononciation entre « » suit les règles de la page « Pour le papa ». Les mots des histoires sont expliqués sous chaque texte.</p>
+<div class="vcols"><div class="vblock"><h3>L'hiver</h3><table class="voc"><tr><td class="tk">kış</td><td class="ph">« keuch »</td><td>hiver</td></tr><tr><td class="tk">ceket</td><td class="ph">« djè-kèt »</td><td>veste</td></tr><tr><td class="tk">çizme</td><td class="ph">« tchiz-mè »</td><td>botte</td></tr><tr><td class="tk">hava</td><td class="ph">« ha-va »</td><td>le temps, l'air</td></tr><tr><td class="tk">bahçe</td><td class="ph">« bah-tchè »</td><td>jardin</td></tr><tr><td class="tk">kardan adam</td><td class="ph">« kar-dann a-damm »</td><td>bonhomme de neige</td></tr></table></div><div class="vblock"><h3>Le temps qui passe</h3><table class="voc"><tr><td class="tk">bugün</td><td class="ph">« bou-gunn »</td><td>aujourd'hui</td></tr><tr><td class="tk">yarın</td><td class="ph">« ya-reunn »</td><td>demain</td></tr><tr><td class="tk">dün</td><td class="ph">« dunn »</td><td>hier</td></tr><tr><td class="tk">Saat kaç ?</td><td class="ph">« sa-at katch »</td><td>quelle heure est-il ?</td></tr><tr><td class="tk">buçuk</td><td class="ph">« bou-tchouk »</td><td>et demie</td></tr><tr><td class="tk">gece</td><td class="ph">« guè-djè »</td><td>nuit</td></tr></table></div><div class="vblock"><h3>Mon corps (nouveau)</h3><table class="voc"><tr><td class="tk">saç</td><td class="ph">« satch »</td><td>cheveux</td></tr><tr><td class="tk">diş</td><td class="ph">« dich »</td><td>dent</td></tr><tr><td class="tk">parmak</td><td class="ph">« par-mak »</td><td>doigt</td></tr><tr><td class="tk">sağ</td><td class="ph">« saa »</td><td>droite</td></tr><tr><td class="tk">sol</td><td class="ph">« sol »</td><td>gauche</td></tr></table></div><div class="vblock"><h3>Petits mots utiles</h3><table class="voc"><tr><td class="tk">var</td><td class="ph">« var »</td><td>il y a</td></tr><tr><td class="tk">yok</td><td class="ph">« yok »</td><td>il n'y a pas</td></tr><tr><td class="tk">kim ?</td><td class="ph">« kimm »</td><td>qui ?</td></tr><tr><td class="tk">ne ?</td><td class="ph">« nè »</td><td>quoi ?</td></tr><tr><td class="tk">çok</td><td class="ph">« tchok »</td><td>très, beaucoup</td></tr><tr><td class="tk">her</td><td class="ph">« hèr »</td><td>chaque</td></tr></table></div><div class="vblock"><h3>Les jours</h3><table class="voc"><tr><td class="tk">Pazartesi</td><td class="ph">« pa-zar-tè-si »</td><td>lundi</td></tr><tr><td class="tk">Salı</td><td class="ph">« sa-leu »</td><td>mardi</td></tr><tr><td class="tk">Çarşamba</td><td class="ph">« tchar-chamm-ba »</td><td>mercredi</td></tr><tr><td class="tk">Perşembe</td><td class="ph">« pèr-chèmm-bè »</td><td>jeudi</td></tr><tr><td class="tk">Cuma</td><td class="ph">« djou-ma »</td><td>vendredi</td></tr><tr><td class="tk">Cumartesi</td><td class="ph">« djou-mar-tè-si »</td><td>samedi</td></tr><tr><td class="tk">Pazar</td><td class="ph">« pa-zar »</td><td>dimanche</td></tr></table></div><div class="vblock"><h3>Calculer</h3><table class="voc"><tr><td class="tk">artı</td><td class="ph">« ar-teu »</td><td>plus</td></tr><tr><td class="tk">eksi</td><td class="ph">« èk-si »</td><td>moins</td></tr><tr><td class="tk">çarpı</td><td class="ph">« tchar-peu »</td><td>fois</td></tr><tr><td class="tk">kere</td><td class="ph">« kè-rè »</td><td>fois (dans « iki kere üç »)</td></tr><tr><td class="tk">eşittir</td><td class="ph">« è-chit-tir »</td><td>égale</td></tr></table></div></div>
+<h2>Les dizaines jusqu'à 100</h2><div class="nums"><div><b>10</b><span class="tk">on</span><span class="ph">« onn »</span></div><div><b>20</b><span class="tk">yirmi</span><span class="ph">« yir-mi »</span></div><div><b>30</b><span class="tk">otuz</span><span class="ph">« o-touz »</span></div><div><b>40</b><span class="tk">kırk</span><span class="ph">« keurk »</span></div><div><b>50</b><span class="tk">elli</span><span class="ph">« èl-li »</span></div><div><b>60</b><span class="tk">altmış</span><span class="ph">« alt-meuch »</span></div><div><b>70</b><span class="tk">yetmiş</span><span class="ph">« yèt-mich »</span></div><div><b>80</b><span class="tk">seksen</span><span class="ph">« sèk-sènn »</span></div><div><b>90</b><span class="tk">doksan</span><span class="ph">« dok-sann »</span></div><div><b>100</b><span class="tk">yüz</span><span class="ph">« yuz »</span></div></div>
+<p class="mini">On ajoute l'unité derrière : 47 = kırk yedi, 99 = doksan dokuz. Pas de « soixante-dix » ni de « quatre-vingts » : le turc est
+régulier. <b>Pluriel</b> : -lar après a, ı, o, u ; -ler après e, i, ö, ü (top → toplar, kedi → kediler).</p></div>
+  <footer class="ph-foot">5</footer>
+</section>
+<section class="page seqpage">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Séquences · semaine 1</span></header>
+  <div class="body"><div class="shead"><span class="wnum">Semaine 1</span> <b>Kış geldi !</b> · L'hiver est arrivé</div><div class="tag">Les soirs · 10 à 15 min</div>
+<div class="card">
+  <div class="chead"><span class="code">1·1</span><span class="ctitle">Le piège du C</span>
+    <span class="cmeta">Lun 7 · 10 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon </div>
+  <div class="cons"><span class="lbl">Consigne</span> « En turc, C se lit [dj] et Ç se lit [tch] : lis chaque mot et dis quel son tu entends. »</div>
+  <ol class="steps"><li><b class="tk">ceket</b> <span class="ph">« djè-kèt »</span> = veste · <b class="tk">çizme</b> <span class="ph">« tchiz-mè »</span> = botte. Le C turc n'est jamais [s] ni [k].</li><li>Lire les 5 mots, puis écrire C ou Ç sous chacun.</li></ol>
+  <div class="ws"><div class="readlist big"><span>cep</span><span>çay</span><span>cami</span><span>çok</span><span>ceviz</span></div><p class="mini">cep « djèp » = poche · çay « tchaï » = thé · cami « dja-mi » = mosquée · çok « tchok » = beaucoup · ceviz « djè-viz » = noix</p></div>
+  <div class="defi"><b>Défi expert ★★</b> lire « Cumartesi » et « Çarşamba » sans aide.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">1·2</span><span class="ctitle">S ou Ş ?</span>
+    <span class="cmeta">Mar 8 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon </div>
+  <div class="cons"><span class="lbl">Consigne</span> « S se lit toujours [ss], Ş se lit [ch] : range les mots dans la bonne colonne. »</div>
+  <ol class="steps"><li><b class="tk">kış</b> <span class="ph">« keuch »</span> = hiver · <b class="tk">şeker</b> <span class="ph">« chè-kèr »</span> = sucre · <b class="tk">şişe</b> <span class="ph">« chi-chè »</span> = bouteille · <b class="tk">ses</b> <span class="ph">« sès »</span> = voix · su · şapka.</li><li>Écrire chaque mot dans la colonne S ou Ş (şişe va dans Ş !).</li></ol>
+  <div class="ws"><div class="cols2"><div><b>S [ss]</b><div class="wlines"><div class="wl"></div><div class="wl"></div><div class="wl"></div></div></div><div><b>Ş [ch]</b><div class="wlines"><div class="wl"></div><div class="wl"></div><div class="wl"></div></div></div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> lire et traduire « Kış çok soğuk. »</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">1·3</span><span class="ctitle">Les jours de la semaine</span>
+    <span class="cmeta">Mer 9 · 10 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> 7 petits cartons <span class="duo">★ possible avec Nevra</span></div>
+  <div class="cons"><span class="lbl">Consigne</span> « Remets les jours de la semaine dans l'ordre, puis récite-les. »</div>
+  <ol class="steps"><li><b class="tk">Pazartesi</b> <span class="ph">« pa-zar-tè-si »</span> = lundi · <b class="tk">Salı</b> <span class="ph">« sa-leu »</span> = mardi · <b class="tk">Çarşamba</b> <span class="ph">« tchar-chamm-ba »</span> = mercredi · <b class="tk">Perşembe</b> <span class="ph">« pèr-chèmm-bè »</span> = jeudi · <b class="tk">Cuma</b> <span class="ph">« djou-ma »</span> = vendredi · <b class="tk">Cumartesi</b> <span class="ph">« djou-mar-tè-si »</span> = samedi · <b class="tk">Pazar</b> <span class="ph">« pa-zar »</span> = dimanche</li><li>Écrire un jour par carton, mélanger, remettre dans l'ordre. Puis dire : <b class="tk">Bugün Çarşamba.</b> <span class="ph">« bou-gunn tchar-chamm-ba »</span> = aujourd'hui, c'est mercredi</li></ol>
+  
+  <div class="defi"><b>Défi expert ★★</b> dire les jours à l'envers, de Pazar à Pazartesi.</div>
+</div></div>
+  <footer class="ph-foot">6</footer>
+</section>
+<section class="page seqpage">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Séquences · semaine 1</span></header>
+  <div class="body"><div class="shead"><span class="wnum">Semaine 1</span> <b>Kış geldi !</b> · L'hiver est arrivé</div><div class="tag">Les soirs, puis samedi</div>
+<div class="card">
+  <div class="chead"><span class="code">1·4</span><span class="ctitle">Les dizaines jusqu'à 50</span>
+    <span class="cmeta">Jeu 10 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Écris le nombre en chiffres. »</div>
+  <ol class="steps"><li>on (10) · yirmi (20) · <b class="tk">otuz</b> <span class="ph">« o-touz »</span> = 30 · <b class="tk">kırk</b> <span class="ph">« keurk »</span> = 40 · <b class="tk">elli</b> <span class="ph">« èl-li »</span> = 50. Puis on ajoute l'unité : otuz iki = 32.</li><li>Papa lit chaque nombre à voix haute, Neyla l'écrit en chiffres.</li></ol>
+  <div class="ws"><div class="calc"><div><span class="op">otuz iki = ___</span><span class="tro">trente-deux</span></div><div><span class="op">kırk yedi = ___</span><span class="tro">quarante-sept</span></div><div><span class="op">yirmi dokuz = ___</span><span class="tro">vingt-neuf</span></div><div><span class="op">elli bir = ___</span><span class="tro">cinquante et un</span></div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> calculer « yirmi artı otuz » et répondre en turc.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">1·5</span><span class="ctitle">Un, deux, des… : -lar / -ler</span>
+    <span class="cmeta">Ven 11 · 10 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon <span class="duo">★ possible avec Nevra</span></div>
+  <div class="cons"><span class="lbl">Consigne</span> « Mets chaque mot au pluriel avec -lar ou -ler. »</div>
+  <ol class="steps"><li>Règle : dernière voyelle a, ı, o, u → <b>-lar</b> ; dernière voyelle e, i, ö, ü → <b>-ler</b>.</li><li>Exemples : top → toplar ; kedi → kediler. Attention : après un nombre, pas de pluriel (iki kedi).</li></ol>
+  <div class="ws"><table class="ftab"><tr><th>Un</th><th>Plusieurs (-lar / -ler)</th></tr><tr><td class="tk">elma</td><td></td></tr><tr><td class="tk">çizme</td><td></td></tr><tr><td class="tk">atkı</td><td></td></tr><tr><td class="tk">eldiven</td><td></td></tr><tr><td class="tk">balon</td><td></td></tr><tr><td class="tk">göz</td><td></td></tr></table></div>
+  <div class="defi"><b>Défi expert ★★</b> kitap → ? ; göz → ? (réponses : kitaplar, gözler).</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">1·6</span><span class="ctitle">Lecture : Kış geldi</span>
+    <span class="cmeta">Sam 12 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Lis le texte à voix haute, puis réponds aux questions en turc. »</div>
+  <ol class="steps"><li>Lire une première fois avec papa, une deuxième fois seule.</li><li>Répondre en turc (un mot ou une petite phrase suffit).</li></ol>
+  <div class="ws"><div class="story"><div class="sttl">Kış geldi</div><p class="sttxt">Kış geldi. Hava çok soğuk. Bahçede kar var. Neyla şapkasını takıyor. Kardeşi Nevra çizmelerini giyiyor. İki kız bahçede kardan adam yapıyor.</p><p class="mini"><b>hava</b> <span class="ph">« ha-va »</span> = le temps · <b>bahçe</b> <span class="ph">« bah-tchè »</span> = jardin · <b>takıyor</b> <span class="ph">« ta-keu-yor »</span> = met (un bonnet) · <b>giyiyor</b> <span class="ph">« gui-yi-yor »</span> = met (un vêtement) · <b>kardan adam</b> <span class="ph">« kar-dann a-damm »</span> = bonhomme de neige</p><div class="qs"><div><span class="q">Hava sıcak mı ?</span><span class="ans"></span></div><div><span class="q">Bahçede ne var ?</span><span class="ans"></span></div><div><span class="q">Kim çizme giyiyor ?</span><span class="ans"></span></div></div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> raconter l'histoire à Nevra sans regarder le texte.</div>
+</div></div>
+  <footer class="ph-foot">7</footer>
+</section>
+<section class="page seqpage">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Séquences · semaine 1</span></header>
+  <div class="body"><div class="shead"><span class="wnum">Semaine 1</span> <b>Kış geldi !</b> · L'hiver est arrivé</div><div class="tag">Le <span class="nw">week-end</span> · 2 séquences de 15 min par jour</div>
+<div class="card">
+  <div class="chead"><span class="code">1·7</span><span class="ctitle">La course des jours</span>
+    <span class="cmeta">Sam 12 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> 7 feuilles (un jour par feuille) <span class="duo">★ possible avec Nevra</span></div>
+  <div class="cons"><span class="lbl">Consigne</span> « Je dis un jour, tu cours sur le jour suivant et tu dis Yarın… »</div>
+  <ol class="steps"><li>Poser les 7 feuilles dans le désordre au sol.</li><li>Papa : « Bugün Salı. » Neyla court sur Çarşamba : <b class="tk">Yarın Çarşamba !</b> <span class="ph">« ya-reunn tchar-chamm-ba »</span> = demain, c'est mercredi</li></ol>
+  
+  <div class="defi"><b>Défi expert ★★</b> jouer avec <b class="tk">dün</b> <span class="ph">« dunn »</span> = hier : « Dün Salı. » → courir sur le jour d'avant.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">1·8</span><span class="ctitle">Problèmes d'hiver</span>
+    <span class="cmeta">Dim 13 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon, petits objets </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Écoute le problème en turc, puis calcule. »</div>
+  <ol class="steps"><li>Neyla lit (ou papa lit) chaque problème, puis le résout sur la ligne.</li><li>Réponse à l'oral en turc : « Yedi eldiven. »</li></ol>
+  <div class="ws"><div class="probs"><p>1. Neyla'nın 12 eldiveni var. 5 eldiven kayboluyor. Kaç eldiven kaldı ? <span class="ans"></span></p><p>2. Bahçede 3 kardan adam var. Her kardan adamın 2 gözü var. Kaç göz var ? <span class="ans"></span></p><p>3. Nevra 15 kar topu yapıyor, Neyla 18 kar topu yapıyor. Kaç kar topu var ? <span class="ans"></span></p><p class="mini">kayboluyor « kay-bo-lou-yor » = se perd · kaldı « kal-deu » = il reste · her « hèr » = chaque · kar topu « kar to-pou » = boule de neige</p></div></div>
+  <div class="defi"><b>Défi expert ★★</b> inventer un problème en turc pour papa.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">1·9</span><span class="ctitle">Mon seuil et mon plan d'épargne</span>
+    <span class="cmeta">Dim 13 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> jetons, page « Tableau de jetons » </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Choisis ton seuil de décembre, puis calcule combien de semaines il te faut. »</div>
+  <ol class="steps"><li>Recompter la réserve de novembre ; garder ou changer le seuil (papa l'écrit).</li><li>Calcul : « Je gagne environ 8 jetons par semaine. Pour 24 jetons, il me faut … semaines. »</li></ol>
+  <div class="ws"><div class="choice"><div>Mon seuil : <span class="fill short"></span> jetons</div><div>Semaines nécessaires : <span class="fill short"></span></div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> et pour 40 jetons ? Combien de semaines ?</div>
+</div></div>
+  <footer class="ph-foot">8</footer>
+</section>
+<section class="page seqpage">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Séquences · semaine 2</span></header>
+  <div class="body"><div class="shead"><span class="wnum">Semaine 2</span> <b>Vücudum</b> · Mon corps</div><div class="tag">Les soirs · 10 à 15 min</div>
+<div class="card">
+  <div class="chead"><span class="code">2·1</span><span class="ctitle">Le I sans point : ı</span>
+    <span class="cmeta">Lun 14 · 10 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Lis chaque paire et explique ce qui change. »</div>
+  <ol class="steps"><li>ı (sans point) se lit à peu près « eu », lèvres non arrondies : <b class="tk">kız</b> <span class="ph">« keuz »</span> = fille · <b class="tk">ışık</b> <span class="ph">« eu-cheuk »</span> = lumière · <b class="tk">balık</b> <span class="ph">« ba-leuk »</span> = poisson.</li><li>Paire piège : <b class="tk">kır</b> <span class="ph">« keur »</span> = campagne / <b class="tk">kir</b> <span class="ph">« kir »</span> = saleté. Le point change le sens !</li></ol>
+  <div class="ws"><div class="readlist big"><span>kız</span><span>ışık</span><span>balık</span><span>kır</span><span>kir</span></div></div>
+  <div class="defi"><b>Défi expert ★★</b> lire et traduire « Kırmızı balık. »</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">2·2</span><span class="ctitle">Ö et Ü</span>
+    <span class="cmeta">Mar 15 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Dis chaque mot en arrondissant bien les lèvres, puis écris-le sous la dictée. »</div>
+  <ol class="steps"><li>ö = « eu » : <b class="tk">göz</b> <span class="ph">« gueuz »</span> = œil, <b class="tk">ördek</b> <span class="ph">« eur-dèk »</span> = canard. ü = « u » français : <b class="tk">gül</b> <span class="ph">« gul »</span> = rose (la fleur), <b class="tk">süt</b> <span class="ph">« sut »</span> = lait.</li><li>Paire piège : <b class="tk">kuş</b> <span class="ph">« kouch »</span> = oiseau / <b class="tk">küs</b> <span class="ph">« kus »</span> = fâché. Dictée : göz, ördek, gül, süt, kuş, küs.</li></ol>
+  <div class="ws"><div class="dictee"><div></div><div></div><div></div><div></div><div></div><div></div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> trouver un autre mot avec ö ou ü dans la page de l'alphabet.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">2·3</span><span class="ctitle">Neyla, maîtresse du corps</span>
+    <span class="cmeta">Mer 16 · 10 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> aucun <span class="duo">★ possible avec Nevra</span></div>
+  <div class="cons"><span class="lbl">Consigne</span> « Donne les ordres en turc : les autres touchent la bonne partie du corps. »</div>
+  <ol class="steps"><li>Revoir : baş, omuz, diz, ayak, el, göz, burun, ağız, kulak. Nouveau : <b class="tk">saç</b> <span class="ph">« satch »</span> = cheveux · <b class="tk">diş</b> <span class="ph">« dich »</span> = dent · <b class="tk">parmak</b> <span class="ph">« par-mak »</span> = doigt.</li><li>Neyla est la maîtresse : elle donne les ordres à papa (et à Nevra si elle veut jouer).</li></ol>
+  
+  <div class="defi"><b>Défi expert ★★</b> donner les ordres au pluriel : gözler, kulaklar, parmaklar.</div>
+</div></div>
+  <footer class="ph-foot">9</footer>
+</section>
+<section class="page seqpage">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Séquences · semaine 2</span></header>
+  <div class="body"><div class="shead"><span class="wnum">Semaine 2</span> <b>Vücudum</b> · Mon corps</div><div class="tag">Les soirs, puis samedi</div>
+<div class="card">
+  <div class="chead"><span class="code">2·4</span><span class="ctitle">Les dizaines jusqu'à 100</span>
+    <span class="cmeta">Jeu 17 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Complète la suite des dizaines, puis écris les nombres en chiffres. »</div>
+  <ol class="steps"><li><b class="tk">altmış</b> <span class="ph">« alt-meuch »</span> = 60 · <b class="tk">yetmiş</b> <span class="ph">« yèt-mich »</span> = 70 · <b class="tk">seksen</b> <span class="ph">« sèk-sènn »</span> = 80 · <b class="tk">doksan</b> <span class="ph">« dok-sann »</span> = 90 · <b class="tk">yüz</b> <span class="ph">« yuz »</span> = 100.</li><li>Plus simple qu'en français : 70 = yetmiş, pas « soixante-dix » ; 99 = doksan dokuz.</li></ol>
+  <div class="ws"><div class="calc"><div><span class="op">yetmiş beş = ___</span><span class="tro">soixante-quinze</span></div><div><span class="op">seksen iki = ___</span><span class="tro">quatre-vingt-deux</span></div><div><span class="op">doksan dokuz = ___</span><span class="tro">quatre-vingt-dix-neuf</span></div><div><span class="op">altmış altı = ___</span><span class="tro">soixante-six</span></div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> « doksan dokuz artı bir eşittir … ? »</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">2·5</span><span class="ctitle">Y et Z</span>
+    <span class="cmeta">Ven 18 · 10 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon <span class="duo">★ possible avec Nevra</span></div>
+  <div class="cons"><span class="lbl">Consigne</span> « Lis les mots, puis trouve le mot qui a deux sens. »</div>
+  <ol class="steps"><li><b class="tk">yumurta</b> <span class="ph">« you-mour-ta »</span> = œuf · <b class="tk">zebra</b> <span class="ph">« zèb-ra »</span> = zèbre · <b class="tk">zil</b> <span class="ph">« zil »</span> = sonnette · yıldız.</li><li>Devinette : <b class="tk">yüz</b> <span class="ph">« yuz »</span> veut dire « cent » et aussi « visage » !</li></ol>
+  <div class="ws"><div class="readlist big"><span>yumurta</span><span>zebra</span><span>zil</span><span>yıldız</span><span>yüz</span></div></div>
+  <div class="defi"><b>Défi expert ★★</b> faire une phrase avec yüz « cent » et une avec yüz « visage » (en français, puis en turc avec l'aide de papa).</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">2·6</span><span class="ctitle">Var ou yok ?</span>
+    <span class="cmeta">Sam 19 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> une table, une boîte, un sac, petits objets </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Regarde où sont les objets et fais une phrase avec var ou yok. »</div>
+  <ol class="steps"><li><b class="tk">var</b> <span class="ph">« var »</span> = il y a · <b class="tk">yok</b> <span class="ph">« yok »</span> = il n'y a pas · masada « ma-ssa-da » = sur la table · <b class="tk">kutuda</b> <span class="ph">« kou-tou-da »</span> = dans la boîte · <b class="tk">çantada</b> <span class="ph">« tchann-ta-da »</span> = dans le sac</li><li>Exemples : « Masada bir elma var. » « Kutuda top yok. » Puis Neyla écrit 2 phrases.</li></ol>
+  <div class="ws"><div class="wlines"><div class="wl"></div><div class="wl"></div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> faire une phrase avec deux objets : « Masada bir elma ve bir top var. »</div>
+</div></div>
+  <footer class="ph-foot">10</footer>
+</section>
+<section class="page seqpage">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Séquences · semaine 2</span></header>
+  <div class="body"><div class="shead"><span class="wnum">Semaine 2</span> <b>Vücudum</b> · Mon corps</div><div class="tag">Le <span class="nw">week-end</span> · 2 séquences de 15 min par jour</div>
+<div class="card">
+  <div class="chead"><span class="code">2·7</span><span class="ctitle">Twister : gauche ou droite ?</span>
+    <span class="cmeta">Sam 19 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> 4 feuilles de couleur <span class="duo">★ possible avec Nevra</span></div>
+  <div class="cons"><span class="lbl">Consigne</span> « Pose la bonne main ou le bon pied sur la couleur que je dis. »</div>
+  <ol class="steps"><li><b class="tk">sağ</b> <span class="ph">« saa »</span> = droite (ğ muet) · <b class="tk">sol</b> <span class="ph">« sol »</span> = gauche · el · ayak.</li><li>Papa : « Sağ el kırmızı ! » « Sol ayak mavi ! » Puis Neyla donne les ordres.</li></ol>
+  
+  <div class="defi"><b>Défi expert ★★</b> deux ordres d'un coup : « Sağ el sarı, sol ayak yeşil ! »</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">2·8</span><span class="ctitle">Lecture : Pamuk</span>
+    <span class="cmeta">Dim 20 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon <span class="duo">★ possible avec Nevra</span></div>
+  <div class="cons"><span class="lbl">Consigne</span> « Lis l'histoire de Pamuk, puis réponds aux questions en turc. »</div>
+  <ol class="steps"><li>Lire deux fois, puis répondre.</li><li>Bonus : lire l'histoire à Nevra (Pamuk est la mascotte de son livret).</li></ol>
+  <div class="ws"><div class="story"><div class="sttl">Pamuk</div><p class="sttxt">Pamuk küçük, beyaz bir kedi. Pamuk'un iki kulağı, iki gözü ve uzun bir kuyruğu var. Pamuk süt içmeyi çok seviyor. Bugün Pamuk saklanıyor. Nevra onu masanın altında buluyor.</p><p class="mini"><b>küçük</b> <span class="ph">« ku-tchuk »</span> = petit · <b>uzun</b> <span class="ph">« ou-zoun »</span> = long · <b>kuyruk</b> <span class="ph">« kouy-rouk »</span> = queue · <b>seviyor</b> <span class="ph">« sè-vi-yor »</span> = aime · <b>saklanıyor</b> <span class="ph">« sak-la-neu-yor »</span> = se cache · <b>altında</b> <span class="ph">« al-teunn-da »</span> = sous</p><div class="qs"><div><span class="q">Pamuk ne renk ?</span><span class="ans"></span></div><div><span class="q">Pamuk'un kaç kulağı var ?</span><span class="ans"></span></div><div><span class="q">Pamuk nerede ?</span><span class="ans"></span></div></div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> écrire une phrase en plus à l'histoire.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">2·9</span><span class="ctitle">Les premières multiplications</span>
+    <span class="cmeta">Dim 20 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> petits objets </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Fais des paquets égaux, puis dis la multiplication en turc. »</div>
+  <ol class="steps"><li>« iki kere üç » = 3 paquets de 2 = 6. On peut aussi dire <b class="tk">çarpı</b> <span class="ph">« tchar-peu »</span> = fois : iki çarpı üç eşittir altı.</li><li>Manipuler d'abord, puis écrire les résultats.</li></ol>
+  <div class="ws"><div class="calc"><div><span class="op">2 × 3 = ___</span><span class="tro">iki çarpı üç</span></div><div><span class="op">2 × 5 = ___</span><span class="tro">iki çarpı beş</span></div><div><span class="op">3 × 3 = ___</span><span class="tro">üç çarpı üç</span></div><div><span class="op">5 × 4 = ___</span><span class="tro">beş çarpı dört</span></div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> réciter la table de 2 jusqu'à « iki çarpı on ».</div>
+</div></div>
+  <footer class="ph-foot">11</footer>
+</section>
+<section class="page seqpage">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Séquences · semaine 3</span></header>
+  <div class="body"><div class="shead"><span class="wnum">Semaine 3</span> <b>Saat kaç ?</b> · Quelle heure est-il ?</div><div class="tag">Les soirs · 10 à 15 min</div>
+<div class="card">
+  <div class="chead"><span class="code">3·1</span><span class="ctitle">G dur et ğ muet</span>
+    <span class="cmeta">Lun 21 · 10 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Lis les mots et barre chaque ğ, parce qu'on ne le prononce pas. »</div>
+  <ol class="steps"><li>G se lit toujours [gu] : <b class="tk">gece</b> <span class="ph">« guè-djè »</span> = nuit. Le ğ ne se prononce pas : il allonge la voyelle d'avant.</li><li><b class="tk">dağ</b> <span class="ph">« daa »</span> = montagne · <b class="tk">ağaç</b> <span class="ph">« a-atch »</span> = arbre · <b class="tk">yağmur</b> <span class="ph">« yaa-mour »</span> = pluie · soğuk.</li></ol>
+  <div class="ws"><div class="readlist big"><span>dağ</span><span>ağaç</span><span>yağmur</span><span>soğuk</span><span>gece</span></div></div>
+  <div class="defi"><b>Défi expert ★★</b> lire « Dağda kar var. » et la traduire.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">3·2</span><span class="ctitle">Quelle heure est-il ?</span>
+    <span class="cmeta">Mar 22 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> une horloge ou une montre (option) </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Lis l'heure sur chaque horloge et écris-la en turc. »</div>
+  <ol class="steps"><li><b class="tk">Saat kaç ?</b> <span class="ph">« sa-at katch »</span> = quelle heure est-il ? → « Saat üç. » ; et demie : <b class="tk">buçuk</b> <span class="ph">« bou-tchouk »</span> = et demie → « Saat üç buçuk. »</li><li>La petite aiguille noire montre l'heure, la grande (en couleur) les minutes.</li></ol>
+  <div class="ws"><div class="clocks"><div class="clk"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="none" stroke="#333" stroke-width="0.8"/><line x1="35.0" y1="20.0" x2="37.0" y2="20.0" stroke="#555" stroke-width="0.8"/><line x1="33.0" y1="27.5" x2="34.7" y2="28.5" stroke="#555" stroke-width="0.8"/><line x1="27.5" y1="33.0" x2="28.5" y2="34.7" stroke="#555" stroke-width="0.8"/><line x1="20.0" y1="35.0" x2="20.0" y2="37.0" stroke="#555" stroke-width="0.8"/><line x1="12.5" y1="33.0" x2="11.5" y2="34.7" stroke="#555" stroke-width="0.8"/><line x1="7.0" y1="27.5" x2="5.3" y2="28.5" stroke="#555" stroke-width="0.8"/><line x1="5.0" y1="20.0" x2="3.0" y2="20.0" stroke="#555" stroke-width="0.8"/><line x1="7.0" y1="12.5" x2="5.3" y2="11.5" stroke="#555" stroke-width="0.8"/><line x1="12.5" y1="7.0" x2="11.5" y2="5.3" stroke="#555" stroke-width="0.8"/><line x1="20.0" y1="5.0" x2="20.0" y2="3.0" stroke="#555" stroke-width="0.8"/><line x1="27.5" y1="7.0" x2="28.5" y2="5.3" stroke="#555" stroke-width="0.8"/><line x1="33.0" y1="12.5" x2="34.7" y2="11.5" stroke="#555" stroke-width="0.8"/><line x1="20" y1="20" x2="29.0" y2="20.0" stroke="#222" stroke-width="1.6" stroke-linecap="round"/><line x1="20" y1="20" x2="20.0" y2="6.0" stroke="#1B6E86" stroke-width="1" stroke-linecap="round"/></svg><span>Saat …………</span></div><div class="clk"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="none" stroke="#333" stroke-width="0.8"/><line x1="35.0" y1="20.0" x2="37.0" y2="20.0" stroke="#555" stroke-width="0.8"/><line x1="33.0" y1="27.5" x2="34.7" y2="28.5" stroke="#555" stroke-width="0.8"/><line x1="27.5" y1="33.0" x2="28.5" y2="34.7" stroke="#555" stroke-width="0.8"/><line x1="20.0" y1="35.0" x2="20.0" y2="37.0" stroke="#555" stroke-width="0.8"/><line x1="12.5" y1="33.0" x2="11.5" y2="34.7" stroke="#555" stroke-width="0.8"/><line x1="7.0" y1="27.5" x2="5.3" y2="28.5" stroke="#555" stroke-width="0.8"/><line x1="5.0" y1="20.0" x2="3.0" y2="20.0" stroke="#555" stroke-width="0.8"/><line x1="7.0" y1="12.5" x2="5.3" y2="11.5" stroke="#555" stroke-width="0.8"/><line x1="12.5" y1="7.0" x2="11.5" y2="5.3" stroke="#555" stroke-width="0.8"/><line x1="20.0" y1="5.0" x2="20.0" y2="3.0" stroke="#555" stroke-width="0.8"/><line x1="27.5" y1="7.0" x2="28.5" y2="5.3" stroke="#555" stroke-width="0.8"/><line x1="33.0" y1="12.5" x2="34.7" y2="11.5" stroke="#555" stroke-width="0.8"/><line x1="20" y1="20" x2="15.5" y2="27.8" stroke="#222" stroke-width="1.6" stroke-linecap="round"/><line x1="20" y1="20" x2="20.0" y2="6.0" stroke="#1B6E86" stroke-width="1" stroke-linecap="round"/></svg><span>Saat …………</span></div><div class="clk"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="none" stroke="#333" stroke-width="0.8"/><line x1="35.0" y1="20.0" x2="37.0" y2="20.0" stroke="#555" stroke-width="0.8"/><line x1="33.0" y1="27.5" x2="34.7" y2="28.5" stroke="#555" stroke-width="0.8"/><line x1="27.5" y1="33.0" x2="28.5" y2="34.7" stroke="#555" stroke-width="0.8"/><line x1="20.0" y1="35.0" x2="20.0" y2="37.0" stroke="#555" stroke-width="0.8"/><line x1="12.5" y1="33.0" x2="11.5" y2="34.7" stroke="#555" stroke-width="0.8"/><line x1="7.0" y1="27.5" x2="5.3" y2="28.5" stroke="#555" stroke-width="0.8"/><line x1="5.0" y1="20.0" x2="3.0" y2="20.0" stroke="#555" stroke-width="0.8"/><line x1="7.0" y1="12.5" x2="5.3" y2="11.5" stroke="#555" stroke-width="0.8"/><line x1="12.5" y1="7.0" x2="11.5" y2="5.3" stroke="#555" stroke-width="0.8"/><line x1="20.0" y1="5.0" x2="20.0" y2="3.0" stroke="#555" stroke-width="0.8"/><line x1="27.5" y1="7.0" x2="28.5" y2="5.3" stroke="#555" stroke-width="0.8"/><line x1="33.0" y1="12.5" x2="34.7" y2="11.5" stroke="#555" stroke-width="0.8"/><line x1="20" y1="20" x2="13.6" y2="13.6" stroke="#222" stroke-width="1.6" stroke-linecap="round"/><line x1="20" y1="20" x2="20.0" y2="34.0" stroke="#1B6E86" stroke-width="1" stroke-linecap="round"/></svg><span>Saat …………</span></div><div class="clk"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="none" stroke="#333" stroke-width="0.8"/><line x1="35.0" y1="20.0" x2="37.0" y2="20.0" stroke="#555" stroke-width="0.8"/><line x1="33.0" y1="27.5" x2="34.7" y2="28.5" stroke="#555" stroke-width="0.8"/><line x1="27.5" y1="33.0" x2="28.5" y2="34.7" stroke="#555" stroke-width="0.8"/><line x1="20.0" y1="35.0" x2="20.0" y2="37.0" stroke="#555" stroke-width="0.8"/><line x1="12.5" y1="33.0" x2="11.5" y2="34.7" stroke="#555" stroke-width="0.8"/><line x1="7.0" y1="27.5" x2="5.3" y2="28.5" stroke="#555" stroke-width="0.8"/><line x1="5.0" y1="20.0" x2="3.0" y2="20.0" stroke="#555" stroke-width="0.8"/><line x1="7.0" y1="12.5" x2="5.3" y2="11.5" stroke="#555" stroke-width="0.8"/><line x1="12.5" y1="7.0" x2="11.5" y2="5.3" stroke="#555" stroke-width="0.8"/><line x1="20.0" y1="5.0" x2="20.0" y2="3.0" stroke="#555" stroke-width="0.8"/><line x1="27.5" y1="7.0" x2="28.5" y2="5.3" stroke="#555" stroke-width="0.8"/><line x1="33.0" y1="12.5" x2="34.7" y2="11.5" stroke="#555" stroke-width="0.8"/><line x1="20" y1="20" x2="20.0" y2="11.0" stroke="#222" stroke-width="1.6" stroke-linecap="round"/><line x1="20" y1="20" x2="20.0" y2="6.0" stroke="#1B6E86" stroke-width="1" stroke-linecap="round"/></svg><span>Saat …………</span></div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> « yarım » = midi et demi : « Saat yarım. »</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">3·3</span><span class="ctitle">H, F, P : la phrase rigolote</span>
+    <span class="cmeta">Mer 23 · 10 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> une bougie éteinte ou une plume <span class="duo">★ possible avec Nevra</span></div>
+  <div class="cons"><span class="lbl">Consigne</span> « Lis la phrase rigolote, puis invente-en une avec les mêmes mots. »</div>
+  <ol class="steps"><li>H est toujours soufflé : <b class="tk">hava</b> <span class="ph">« ha-va »</span> = air, temps. <b class="tk">fil</b> <span class="ph">« fil »</span> = éléphant · <b class="tk">pasta</b> <span class="ph">« pas-ta »</span> = gâteau · <b class="tk">portakal</b> <span class="ph">« por-ta-kal »</span> = orange (le fruit).</li><li>Phrase : « Fil pasta yiyor. » (l'éléphant mange du gâteau). Souffler sur la plume à chaque H !</li></ol>
+  
+  <div class="defi"><b>Défi expert ★★</b> inventer une phrase rigolote avec fil, pasta ou portakal.</div>
+</div></div>
+  <footer class="ph-foot">12</footer>
+</section>
+<section class="page seqpage">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Séquences · semaine 3</span></header>
+  <div class="body"><div class="shead"><span class="wnum">Semaine 3</span> <b>Saat kaç ?</b> · Quelle heure est-il ?</div><div class="tag">Les soirs, puis samedi</div>
+<div class="card">
+  <div class="chead"><span class="code">3·4</span><span class="ctitle">Ma journée en turc</span>
+    <span class="cmeta">Jeu 24 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Lis les phrases, puis écris l'heure de ta vraie journée. » <i>(jour de fête : à décaler si besoin)</i></div>
+  <ol class="steps"><li>« Saat yedide kalkıyorum. » (je me lève à 7 h) · « Saat sekizde okula gidiyorum. » · « Saat dokuzda yatıyorum. »</li><li>Remarque : saat yedi → saat yedi<b>de</b> (à 7 h). La terminaison change un peu selon le nombre.</li></ol>
+  <div class="ws"><p class="mini">kalkıyorum « kal-keu-yo-roumm » = je me lève · okula gidiyorum « o-kou-la gui-di-yo-roumm » = je vais à l'école · yatıyorum « ya-teu-yo-roumm » = je me couche</p><div class="wlines"><div class="wl"></div><div class="wl"></div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> dire sa journée entière à l'oral, sans lire.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">3·5</span><span class="ctitle">Kurt, saat kaç ?</span>
+    <span class="cmeta">Ven 25 · 10 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> un grand espace <span class="duo">★ possible avec Nevra</span></div>
+  <div class="cons"><span class="lbl">Consigne</span> « Demande l'heure au loup et avance d'autant de pas. » <i>(jour de fête : à décaler si besoin)</i></div>
+  <ol class="steps"><li>Papa est le loup (<b class="tk">kurt</b> <span class="ph">« kourt »</span> = loup), dos tourné. Neyla : « Kurt, saat kaç ? » Papa : « Saat üç ! » → 3 pas.</li><li>Quand le loup répond « Saat on iki ! », il se retourne et attrape Neyla. Jeu adapté pour ce livret.</li></ol>
+  
+  <div class="defi"><b>Défi expert ★★</b> le loup répond avec « buçuk » : « Saat iki buçuk ! » → 2 pas et demi.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">3·6</span><span class="ctitle">Les mois de l'année</span>
+    <span class="cmeta">Sam 26 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Lis les 12 mois, puis entoure ceux qui ont une lettre propre au turc. »</div>
+  <ol class="steps"><li>Ocak (même mot que dans l'hymne !) et Aralık, c'est le mois de décembre.</li><li>Entourer les mois avec ş, ğ, ü, ı : Şubat, Ağustos, Eylül, Mayıs, Kasım, Aralık.</li></ol>
+  <div class="ws"><div class="months"><span><b>Ocak</b><i>o-djak</i></span><span><b>Şubat</b><i>chou-bat</i></span><span><b>Mart</b><i>mart</i></span><span><b>Nisan</b><i>ni-sann</i></span><span><b>Mayıs</b><i>ma-yeuss</i></span><span><b>Haziran</b><i>ha-zi-rann</i></span><span><b>Temmuz</b><i>tèm-mouz</i></span><span><b>Ağustos</b><i>a-ous-toss</i></span><span><b>Eylül</b><i>èy-lul</i></span><span><b>Ekim</b><i>è-kimm</i></span><span><b>Kasım</b><i>ka-seumm</i></span><span><b>Aralık</b><i>a-ra-leuk</i></span></div></div>
+  <div class="defi"><b>Défi expert ★★</b> lire « Aralık'tan sonra Ocak gelir. » (après décembre vient janvier).</div>
+</div></div>
+  <footer class="ph-foot">13</footer>
+</section>
+<section class="page seqpage">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Séquences · semaine 3</span></header>
+  <div class="body"><div class="shead"><span class="wnum">Semaine 3</span> <b>Saat kaç ?</b> · Quelle heure est-il ?</div><div class="tag">Le <span class="nw">week-end</span> · 2 séquences de 15 min par jour</div>
+<div class="card">
+  <div class="chead"><span class="code">3·7</span><span class="ctitle">La course aux calculs</span>
+    <span class="cmeta">Sam 26 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> 4 feuilles avec un calcul, scotch <span class="duo">★ possible avec Nevra</span></div>
+  <div class="cons"><span class="lbl">Consigne</span> « Cours jusqu'à un calcul, reviens avec la réponse en turc. »</div>
+  <ol class="steps"><li>Scotcher les 4 calculs au mur, loin les uns des autres.</li><li>Neyla court, calcule, revient et dit le résultat en turc. Puis elle l'écrit.</li></ol>
+  <div class="ws"><div class="calc"><div><span class="op">23 + 14 = ___</span><span class="tro">yirmi üç artı on dört</span></div><div><span class="op">45 − 12 = ___</span><span class="tro">kırk beş eksi on iki</span></div><div><span class="op">30 + 40 = ___</span><span class="tro">otuz artı kırk</span></div><div><span class="op">58 − 8 = ___</span><span class="tro">elli sekiz eksi sekiz</span></div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> inventer un calcul pour papa, à deux chiffres.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">3·8</span><span class="ctitle">L'hymne, vers 3</span>
+    <span class="cmeta">Dim 27 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> page de l'hymne </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Lis le vers 3, puis répète-le par morceaux, debout. »</div>
+  <ol class="steps"><li>Redire les vers 1 et 2, debout, en silence.</li><li>Lire le vers 3 sur la page de l'hymne, puis le répéter morceau par morceau.</li></ol>
+  
+  <div class="defi"><b>Défi expert ★★</b> expliquer le sens du vers 3 avec ses mots.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">3·9</span><span class="ctitle">Problèmes de temps</span>
+    <span class="cmeta">Dim 27 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Lis chaque problème et trouve combien d'heures. »</div>
+  <ol class="steps"><li>Neyla lit seule ; papa aide seulement pour les mots nouveaux.</li><li>Réponse en turc : « İki saat. »</li></ol>
+  <div class="ws"><div class="probs"><p>1. Film saat üçte başlıyor ve saat beşte bitiyor. Film kaç saat sürüyor ? <span class="ans"></span></p><p>2. Neyla saat yedide kalkıyor. Saat sekizde okula gidiyor. Kaç saat sonra ? <span class="ans"></span></p><p class="mini">başlıyor « bach-leu-yor » = commence · bitiyor « bi-ti-yor » = finit · sürüyor « su-ru-yor » = dure · sonra « sonn-ra » = après</p></div></div>
+  <div class="defi"><b>Défi expert ★★</b> même problème avec « buçuk » : de saat üç à saat dört buçuk ?</div>
+</div></div>
+  <footer class="ph-foot">14</footer>
+</section>
+<section class="page seqpage">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Séquences · semaine 4</span></header>
+  <div class="body"><div class="shead"><span class="wnum">Semaine 4</span> <b>Mutlu yıllar !</b> · Bonne année !</div><div class="tag">Les soirs · 10 à 15 min</div>
+<div class="card">
+  <div class="chead"><span class="code">4·1</span><span class="ctitle">J, V et le nom des lettres</span>
+    <span class="cmeta">Lun 28 · 10 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> page « Mon alphabet complet » </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Récite l'alphabet turc avec le nom des lettres, puis épelle ton prénom. »</div>
+  <ol class="steps"><li><b class="tk">jeton</b> <span class="ph">« jè-tonn »</span> = jeton · <b class="tk">vazo</b> <span class="ph">« va-zo »</span> = vase. J se lit comme en français.</li><li>Noms des lettres : a, be, ce, çe, de… (page de l'alphabet). Neyla = ne, e, ye, le, a.</li></ol>
+  
+  <div class="defi"><b>Défi expert ★★</b> épeler « Nevra » et « Güler » avec le nom des lettres.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">4·2</span><span class="ctitle">Le dictionnaire</span>
+    <span class="cmeta">Mar 29 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Range les mots dans l'ordre de l'alphabet turc. »</div>
+  <ol class="steps"><li>Attention à l'ordre turc : c puis ç, o puis ö, s puis ş, ı avant i.</li><li>Mots : şeker, ocak, çay, sarı, ördek, cep.</li></ol>
+  <div class="ws"><div class="wlines"><div class="wl"></div><div class="wl"></div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> ajouter « ışık » et « inek » au bon endroit.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">4·3</span><span class="ctitle">Le compte à rebours de 100</span>
+    <span class="cmeta">Mer 30 · 10 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> aucun <span class="duo">★ possible avec Nevra</span></div>
+  <div class="cons"><span class="lbl">Consigne</span> « Compte à l'envers de dix en dix depuis yüz, puis saute en criant Mutlu yıllar ! »</div>
+  <ol class="steps"><li>Yüz, doksan, seksen, yetmiş… on ! Puis dokuz, sekiz… bir.</li><li>Grand saut : <b class="tk">Mutlu yıllar !</b> <span class="ph">« mout-lou yeul-lar »</span> = bonne année !</li></ol>
+  
+  <div class="defi"><b>Défi expert ★★</b> compter de 5 en 5 depuis yüz : doksan beş, doksan…</div>
+</div></div>
+  <footer class="ph-foot">15</footer>
+</section>
+<section class="page seqpage">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Séquences · semaine 4</span></header>
+  <div class="body"><div class="shead"><span class="wnum">Semaine 4</span> <b>Mutlu yıllar !</b> · Bonne année !</div><div class="tag">Les soirs, puis samedi</div>
+<div class="card">
+  <div class="chead"><span class="code">4·4</span><span class="ctitle">Lecture : Yılbaşı</span>
+    <span class="cmeta">Jeu 31 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> crayon </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Lis l'histoire du réveillon, puis réponds aux questions en turc. » <i>(jour de fête : à décaler si besoin)</i></div>
+  <ol class="steps"><li>Lire deux fois, la deuxième fois comme une présentatrice.</li><li>Répondre en turc.</li></ol>
+  <div class="ws"><div class="story"><div class="sttl">Yılbaşı</div><p class="sttxt">Bugün yılın son günü. Akşam bütün aile evde. Babam pasta yapıyor. Nevra ve ben masayı hazırlıyoruz. Saat on ikide herkes « Mutlu yıllar ! » diyor.</p><p class="mini"><b>yılbaşı</b> <span class="ph">« yeul-ba-cheu »</span> = Nouvel An · <b>son gün</b> <span class="ph">« sonn gunn »</span> = dernier jour · <b>bütün aile</b> <span class="ph">« bu-tunn a-i-lè »</span> = toute la famille · <b>hazırlıyoruz</b> <span class="ph">« ha-zeur-leu-yo-rouz »</span> = nous préparons · <b>herkes</b> <span class="ph">« hèr-kès »</span> = tout le monde</p><div class="qs"><div><span class="q">Kim pasta yapıyor ?</span><span class="ans"></span></div><div><span class="q">Saat kaçta « Mutlu yıllar » diyorlar ?</span><span class="ans"></span></div></div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> écrire une phrase sur son propre réveillon.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">4·5</span><span class="ctitle">Les devinettes</span>
+    <span class="cmeta">Ven 1er · 10 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> petits cartons <span class="duo">★ possible avec Nevra</span></div>
+  <div class="cons"><span class="lbl">Consigne</span> « Lis la devinette et trouve la réponse en turc. » <i>(jour de fête : à décaler si besoin)</i></div>
+  <ol class="steps"><li>« Beyaz ve soğuk. Kışın yağar. Ne ? » · « Dört ayağı var, miyav der. Ne ? » · « Kırmızı ve yuvarlak. Ağaçta büyür. Ne ? »</li><li>Puis Neyla invente une devinette pour papa ou Nevra.</li></ol>
+  <div class="ws"><p class="mini">kışın « keu-cheunn » = en hiver · yağar « yaa-ar » = tombe (pluie, neige) · der « dèr » = dit · yuvarlak « you-var-lak » = rond · büyür « bu-yur » = pousse</p></div>
+  <div class="defi"><b>Défi expert ★★</b> écrire sa devinette sur un carton.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">4·6</span><span class="ctitle">Le budget du Nouvel An</span>
+    <span class="cmeta">Sam 2 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> jetons (pour compter) </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Tu as 30 jetons pour jouer : choisis tes achats et calcule ce qui reste. »</div>
+  <ol class="steps"><li>Prix : kitap (livre) 12 jetons · oyuncak (jouet) 25 jetons · kart (carte) 7 jetons.</li><li>Question : « Kaç jeton kalır ? » (combien de jetons reste-t-il ?). C'est un jeu : les vrais jetons ne sont pas dépensés.</li></ol>
+  <div class="ws"><div class="probs"><p>Mon choix : ______________________ Prix total : ______ jetons. Kaç jeton kalır ? <span class="ans"></span></p><p class="mini">kitap « ki-tap » = livre · oyuncak « o-youn-djak » = jouet · kalır « ka-leur » = reste · kumbara « koum-ba-ra » = tirelire</p></div></div>
+  <div class="defi"><b>Défi expert ★★</b> trouver deux achats qui font exactement 30 jetons, ou dire pourquoi c'est impossible.</div>
+</div></div>
+  <footer class="ph-foot">16</footer>
+</section>
+<section class="page seqpage">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Séquences · semaine 4</span></header>
+  <div class="body"><div class="shead"><span class="wnum">Semaine 4</span> <b>Mutlu yıllar !</b> · Bonne année !</div><div class="tag">Le <span class="nw">week-end</span> · 2 séquences de 15 min par jour</div>
+<div class="card">
+  <div class="chead"><span class="code">4·7</span><span class="ctitle">L'hymne, vers 4 : la strophe complète</span>
+    <span class="cmeta">Sam 2 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> page de l'hymne </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Apprends le vers 4, puis dis les 4 vers d'affilée, debout. »</div>
+  <ol class="steps"><li>Lire le vers 4, le répéter par morceaux.</li><li>Réciter la strophe complète (vers 1 à 4), debout, en silence. Pas d'exigence de perfection.</li></ol>
+  
+  <div class="defi"><b>Défi expert ★★</b> réciter la strophe devant la famille.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">4·8</span><span class="ctitle">Le grand quiz du mois</span>
+    <span class="cmeta">Dim 3 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> 8 cartons-questions cachés <span class="duo">★ possible avec Nevra</span></div>
+  <div class="cons"><span class="lbl">Consigne</span> « Trouve une carte cachée, lis la question et réponds en turc. »</div>
+  <ol class="steps"><li>Exemples : « Saat kaç ? » (montrer une horloge) · « Yetmiş = ? » · « Çarşamba'dan sonra ? » · « kedi → pluriel ? »</li><li>Chaque bonne réponse = une lettre du mot mystère : KIŞ, puis MUTLU.</li></ol>
+  
+  <div class="defi"><b>Défi expert ★★</b> c'est Neyla qui écrit les questions du quiz pour papa.</div>
+</div>
+<div class="card">
+  <div class="chead"><span class="code">4·9</span><span class="ctitle">Mon bilan et mon seuil de janvier</span>
+    <span class="cmeta">Dim 3 · 15 min</span><span class="done"><i class="cb"></i>Réalisée <i class="cb"></i>Jeton</span></div>
+  <div class="cline"><span class="lbl">Matériel</span> livret, page des jetons </div>
+  <div class="cons"><span class="lbl">Consigne</span> « Montre-moi tout ce que tu sais faire, puis choisis ton seuil de janvier. »</div>
+  <ol class="steps"><li>Neyla coche ce qu'elle réussit, puis compte les jetons du mois.</li><li>Elle garde ou change son seuil pour janvier.</li></ol>
+  <div class="ws"><div class="bilan"><div><i class="cb"></i>Je lis les 29 lettres et je dis leur nom</div><div><i class="cb"></i>Je lis un texte de 5 phrases</div><div><i class="cb"></i>Je compte jusqu'à yüz</div><div><i class="cb"></i>Je lis l'heure (et demie)</div><div><i class="cb"></i>Je fais le pluriel -lar / -ler</div><div><i class="cb"></i>Je fais une phrase avec var / yok</div><div><i class="cb"></i>Je dis les jours et les mois</div><div><i class="cb"></i>Je récite la 1re strophe de l'hymne</div></div></div>
+  <div class="defi"><b>Défi expert ★★</b> écrire en turc ce qu'elle a préféré ce mois-ci.</div>
+</div></div>
+  <footer class="ph-foot">17</footer>
+</section>
+<section class="page ">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Hymne</span></header>
+  <div class="body"><h1>L'hymne du mois · <span class="tk">İstiklal Marşı</span></h1>
+<p class="lead">Écrit par le poète Mehmet Akif Ersoy et adopté par la Grande Assemblée nationale de Turquie le 12 mars 1921
+(date généralement citée, à confirmer sur une source officielle). Ce mois-ci : <b>les vers 3 et 4</b>. Avec eux, Neyla connaît
+toute la première strophe.</p>
+<div class="vers old"><div class="vnum">Vers 1<small>novembre</small></div><div class="vtxt small">Korkma, sönmez bu şafaklarda yüzen al sancak;</div><div class="vph">« Kork-ma, seun-mèz bou cha-fak-lar-da yu-zènn al sann-djak »</div></div><div class="vers old"><div class="vnum">Vers 2<small>novembre</small></div><div class="vtxt small">Sönmeden yurdumun üstünde tüten en son ocak.</div><div class="vph">« Seun-mè-dènn your-dou-moun us-tun-dè tu-tènn ènn sonn o-djak »</div></div><div class="vers"><div class="vnum">Vers 3<small>semaine 3 (séq. 3·8)</small></div><div class="vtxt">O benim milletimin yıldızıdır, parlayacak;</div><div class="vph">« O bè-nim mil-lè-ti-minn yeul-deu-zeu-deur, par-la-ya-djak »</div></div><div class="vers"><div class="vnum">Vers 4<small>semaine 4 (séq. 4·7)</small></div><div class="vtxt">O benimdir, o benim milletimindir ancak.</div><div class="vph">« O bè-nim-dir, o bè-nim mil-lè-ti-minn-dir ann-djak »</div></div>
+<div class="sens"><h3>Ce que ça veut dire (version simplifiée)</h3>
+<p>« N'aie pas peur ! Le drapeau rouge qui flotte dans le ciel du matin ne s'éteindra jamais, tant que le dernier foyer de notre pays restera allumé.
+C'est l'étoile de mon peuple, elle brillera ! Il est à moi, il n'appartient qu'à mon peuple. » <span class="mini">(traduction libre, non officielle)</span></p>
+<p class="mini">Mot à mot (vers 3 et 4) : <b>o</b> il, lui (le drapeau) · <b>millet</b> le peuple, la nation · <b>yıldız</b> étoile ·
+<b>parlayacak</b> brillera · <b>benimdir</b> est à moi · <b>ancak</b> seulement.</p></div>
+<div class="warn"><b>À vérifier par le papa :</b> texte et traduction à faire vérifier par un locuteur natif. Pour la mélodie,
+cherchez vous-même un enregistrement issu d'une source officielle : aucun lien n'est fourni ici. La phonétique est une approximation.</div>
+<p class="verif">Texte à vérifier avant apprentissage : comparer avec le texte officiel publié par la Grande Assemblée nationale de Turquie (TBMM).</p></div>
+  <footer class="ph-foot">18</footer>
+</section>
+<section class="page ">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Tableau de jetons</span></header>
+  <div class="body"><h1>Mon tableau de jetons · <span class="tk">jetonlarım</span></h1>
+<p class="lead"><b>1 jeton</b> par séance réalisée : 9 séances par semaine (5 soirs + 2 le samedi + 2 le dimanche) · <b>+1 jeton bonus</b>
+si les 9 séances de la semaine sont faites. Maximum : 9 jetons + 1 bonus = 10 par semaine, soit 40 pour le mois.
+Les défis experts ne rapportent pas de jeton en plus : ils rapportent la fierté de les avoir réussis !</p>
+<table class="tokens"><thead><tr><th></th><th>L</th><th>M</th><th>M</th><th>J</th><th>V</th><th>S1</th><th>S2</th><th>D1</th><th>D2</th><th>Bonus</th></tr></thead><tbody><tr><th>Semaine 1</th><td><div class="tok"><small>L</small></div></td><td><div class="tok"><small>M</small></div></td><td><div class="tok"><small>M</small></div></td><td><div class="tok"><small>J</small></div></td><td><div class="tok"><small>V</small></div></td><td><div class="tok"><small>S1</small></div></td><td><div class="tok"><small>S2</small></div></td><td><div class="tok"><small>D1</small></div></td><td><div class="tok"><small>D2</small></div></td><td><div class="tok bonus"><small>+1</small></div></td></tr><tr><th>Semaine 2</th><td><div class="tok"><small>L</small></div></td><td><div class="tok"><small>M</small></div></td><td><div class="tok"><small>M</small></div></td><td><div class="tok"><small>J</small></div></td><td><div class="tok"><small>V</small></div></td><td><div class="tok"><small>S1</small></div></td><td><div class="tok"><small>S2</small></div></td><td><div class="tok"><small>D1</small></div></td><td><div class="tok"><small>D2</small></div></td><td><div class="tok bonus"><small>+1</small></div></td></tr><tr><th>Semaine 3</th><td><div class="tok"><small>L</small></div></td><td><div class="tok"><small>M</small></div></td><td><div class="tok"><small>M</small></div></td><td><div class="tok"><small>J</small></div></td><td><div class="tok"><small>V</small></div></td><td><div class="tok"><small>S1</small></div></td><td><div class="tok"><small>S2</small></div></td><td><div class="tok"><small>D1</small></div></td><td><div class="tok"><small>D2</small></div></td><td><div class="tok bonus"><small>+1</small></div></td></tr><tr><th>Semaine 4</th><td><div class="tok"><small>L</small></div></td><td><div class="tok"><small>M</small></div></td><td><div class="tok"><small>M</small></div></td><td><div class="tok"><small>J</small></div></td><td><div class="tok"><small>V</small></div></td><td><div class="tok"><small>S1</small></div></td><td><div class="tok"><small>S2</small></div></td><td><div class="tok"><small>D1</small></div></td><td><div class="tok"><small>D2</small></div></td><td><div class="tok bonus"><small>+1</small></div></td></tr></tbody></table>
+<div class="tokrow">
+  <div class="box"><h3>Mon seuil d'échange : comment ça marche</h3>
+    <p class="mini">C'est moi qui choisis mon seuil (je l'écris dans la case « Mon seuil du mois »).
+    Quand j'atteins mon seuil, je choisis une récompense et mon compteur repart à zéro.
+    Ce mois-ci, je peux garder mon seuil de novembre ou le changer (séquence 1·9).</p>
+    <h3 style="margin-top:3mm">Mes défis experts réussis</h3><div class="defibox"><span>★★</span><span>★★</span><span>★★</span><span>★★</span><span>★★</span><span>★★</span><span>★★</span><span>★★</span><span>★★</span><span>★★</span><span>★★</span><span>★★</span></div></div>
+  <div class="box"><h3>Récompense en cours</h3><p>Je vise :</p><div class="wl"></div><div class="wl"></div>
+    <h3 style="margin-top:4mm">Mon seuil du mois</h3>
+    <div class="big-fill"><span class="fill short"></span> jetons</div></div>
+</div>
+<h2>Mon compteur vers le seuil</h2>
+<p class="mini">Cocher un rond par jeton. Au seuil : on échange, on efface (ou on recommence sur la ligne suivante).</p>
+<div class="counter"><div class="cnt"><small>1</small></div><div class="cnt"><small>2</small></div><div class="cnt"><small>3</small></div><div class="cnt"><small>4</small></div><div class="cnt"><small>5</small></div><div class="cnt"><small>6</small></div><div class="cnt"><small>7</small></div><div class="cnt"><small>8</small></div><div class="cnt"><small>9</small></div><div class="cnt"><small>10</small></div><div class="cnt"><small>11</small></div><div class="cnt"><small>12</small></div><div class="cnt"><small>13</small></div><div class="cnt"><small>14</small></div><div class="cnt"><small>15</small></div></div><div class="counter"><div class="cnt"><small>1</small></div><div class="cnt"><small>2</small></div><div class="cnt"><small>3</small></div><div class="cnt"><small>4</small></div><div class="cnt"><small>5</small></div><div class="cnt"><small>6</small></div><div class="cnt"><small>7</small></div><div class="cnt"><small>8</small></div><div class="cnt"><small>9</small></div><div class="cnt"><small>10</small></div><div class="cnt"><small>11</small></div><div class="cnt"><small>12</small></div><div class="cnt"><small>13</small></div><div class="cnt"><small>14</small></div><div class="cnt"><small>15</small></div></div>
+<h2>Mon journal des échanges</h2>
+<table class="journal"><thead><tr><th>Date</th><th>Jetons utilisés</th><th>Récompense choisie</th><th>Jetons gardés en réserve</th></tr></thead>
+<tbody><tr><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td></tr></tbody></table>
+<div class="reserve"><b>Ma réserve pour la fin d'année</b> (report de novembre + jetons que je décide de ne pas échanger) : <span class="fill short"></span> jetons
+<span class="mini">— en juin, la réserve s'échange contre une grande récompense.</span></div></div>
+  <footer class="ph-foot">19</footer>
+</section>
+<section class="page ">
+  <header class="ph-head"><span><b>Neyla</b> · Mois 2 · Aralık / Décembre 2026</span><span>Récompenses · Pour le papa</span></header>
+  <div class="body"><h1>Mon catalogue de récompenses</h1>
+<p class="lead">À compléter avec Neyla (on garde celui de novembre s'il lui plaît). Le « prix » en jetons est décidé ensemble.</p>
+<div class="cat">
+ <div><h3>Petites</h3><p class="mini">= mon seuil</p><p class="ex">1 carte à collectionner</p><div class="wl"></div><div class="wl"></div></div>
+ <div><h3>Moyennes</h3><p class="mini">= 2 × mon seuil</p><p class="ex">un petit cadeau</p><div class="wl"></div><div class="wl"></div></div>
+ <div><h3>Grande</h3><p class="mini">réserve de fin d'année</p><p class="ex">une sortie choisie</p><div class="wl"></div><div class="wl"></div></div>
+</div>
+<h1 class="papa">Pour le papa</h1>
+<div class="pcols">
+<div>
+<h3>Pourquoi ce mois est plus difficile</h3>
+<p>Neyla trouvait novembre trop facile. Ce mois-ci, le niveau se rapproche du CE1-CE2 : les 18 lettres restantes, de vrais petits
+textes avec questions, les nombres jusqu'à 100, l'heure, les premières multiplications, la grammaire (pluriel, var / yok).
+Chaque carte a un <b>défi expert ★★</b> : si la séquence est trop facile, on passe directement au défi.</p>
+<h3>Durée conseillée</h3>
+<p>Soir : 10 à 15 min. <span class="nw">Week-end</span> : 2 séquences de 15 min le samedi et 2 le dimanche (30 min par jour, soit 1&nbsp;h pour le <span class="nw">week-end</span>).
+Environ 2 h par semaine. Si une séquence est finie trop vite, faire le défi plutôt que d'allonger.</p>
+<h3>Lire la phonétique « … »</h3>
+<p class="mini"><b>e</b>→è · <b>u</b>→ou · <b>ü</b>→u · <b>ö</b>→eu · <b>ı</b>→eu · <b>c</b>→dj · <b>ç</b>→tch · <b>ş</b>→ch ·
+<b>s</b>→ss · <b>g</b>→gu · <b>h</b> soufflé · <b>r</b> roulé · <b>ğ</b> muet · <b>an, en, on, in</b> jamais nasaux.
+Transcriptions approximatives, identiques à celles de novembre.</p>
+</div>
+<div>
+<h3>Conseils</h3>
+<ul>
+<li>La laisser lire seule d'abord ; aider seulement sur les mots nouveaux (expliqués sous chaque texte).</li>
+<li>Valoriser l'effort et la réussite des défis, pas la vitesse.</li>
+<li>Lui donner des rôles de grande : maîtresse, lectrice pour Nevra, autrice de devinettes ou de problèmes.</li>
+<li>Si un exercice devient trop dur, revenir à la consigne de base, sans le défi. Une séance raccourcie compte.</li>
+<li><b>Ne jamais retirer un jeton.</b></li>
+</ul>
+<h3>Signaux à observer</h3>
+<p class="mini"><b>Ennui par facilité :</b> elle bâcle, dit « c'est trop facile » → défi expert tout de suite.<br>
+<b>Ennui par difficulté :</b> elle évite, devine au hasard → revenir à l'étape 1, faire avec elle.<br>
+<b>Ça marche :</b> elle réutilise les mots, veut lire à Nevra, invente ses propres questions.</p>
+<h3>À savoir</h3>
+<p class="mini">Adaptation libre inspirée des programmes de CE1-CE2 ; ce n'est pas un programme officiel turc. Les textes, problèmes,
+devinettes et le jeu « Kurt, saat kaç ? » ont été écrits pour ce livret : faites-les relire par un locuteur natif.</p>
+</div></div></div>
+  <footer class="ph-foot">20</footer>
+</section></body></html>
