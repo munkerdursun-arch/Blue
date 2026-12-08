@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#1d4ed8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Résumo">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <title>Résumo</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">◉</span> Résumo <span class="tag">lecture seule</span></div>
+    <div id="auth">
+      <div id="apple-sign-in-button"></div>
+      <div id="apple-sign-out-button"></div>
+    </div>
+  </header>
+
+  <main>
+    <section id="state" class="state">Chargement…</section>
+
+    <section id="app" class="layout" hidden>
+      <aside class="sidebar">
+        <input id="search" type="search" placeholder="Rechercher (titre, participants, contenu)…" autocomplete="off">
+        <ul id="list" class="list"></ul>
+        <button id="more" class="more" hidden>Charger plus</button>
+      </aside>
+      <article id="detail" class="detail">
+        <p class="muted">Choisis une réunion.</p>
+      </article>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script src="https://cdn.apple-cloudkit.com/ck/2/cloudkit.js" async></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# En-têtes Cloudflare Pages : jamais indexé, jamais intégré dans un autre site.
+/*
+  X-Robots-Tag: noindex, nofollow, noarchive
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Cache-Control: no-store

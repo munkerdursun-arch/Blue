@@ -1,0 +1,97 @@
+import SwiftUI
+
+/// Réglages communs iPhone et Mac.
+struct SettingsView: View {
+    @AppStorage(SettingsKey.meetingLanguage) private var meetingLanguage = MeetingLanguage.french.rawValue
+    @AppStorage(SettingsKey.summaryLanguage) private var summaryLanguage = MeetingLanguage.french.rawValue
+    @AppStorage(SettingsKey.dictationLanguage) private var dictationLanguage = MeetingLanguage.french.rawValue
+    @AppStorage(SettingsKey.forceWhisper) private var forceWhisper = false
+    @AppStorage(SettingsKey.whisperModel) private var whisperModel = WhisperEngine.defaultModel
+    @AppStorage(SettingsKey.autoSummarize) private var autoSummarize = true
+    @AppStorage(SettingsKey.dictationCleanup) private var dictationCleanup = false
+    @AppStorage(SettingsKey.calendarReminders) private var calendarReminders = true
+    @AppStorage(SettingsKey.captureSystemAudio) private var captureSystemAudio = true
+    @AppStorage(SettingsKey.meetingDetection) private var meetingDetection = true
+
+    @State private var engineStatus: [MeetingLanguage: Bool] = [:]
+
+    var body: some View {
+        Form {
+            Section("Réunions") {
+                Picker("Langue parlée", selection: $meetingLanguage) {
+                    ForEach(MeetingLanguage.allCases) { Text("\($0.flag) \($0.label)").tag($0.rawValue) }
+                }
+                Picker("Langue des résumés", selection: $summaryLanguage) {
+                    ForEach(MeetingLanguage.outputChoices) { Text("\($0.flag) \($0.label)").tag($0.rawValue) }
+                }
+                Toggle("Résumé automatique (Apple Intelligence)", isOn: $autoSummarize)
+                if let reason = Summarizer.unavailableReason {
+                    Text(reason).font(.caption).foregroundStyle(.orange)
+                }
+                Toggle("Rappel au début des réunions du calendrier", isOn: $calendarReminders)
+                    .onChange(of: calendarReminders) { _, on in
+                        Task {
+                            if on { _ = await CalendarService.shared.requestAccess() }
+                            await CalendarService.shared.scheduleReminders()
+                        }
+                    }
+                #if os(macOS)
+                Toggle("Capturer aussi le son des visios (Zoom, Teams, Meet…)", isOn: $captureSystemAudio)
+                Toggle("Proposer d'enregistrer quand une visio démarre", isOn: $meetingDetection)
+                #endif
+            }
+
+            Section {
+                Picker("Langue de dictée", selection: $dictationLanguage) {
+                    ForEach(MeetingLanguage.allCases) { Text("\($0.flag) \($0.label)").tag($0.rawValue) }
+                }
+                Toggle("Nettoyer la dictée avec l'IA (ponctuation, « euh »)", isOn: $dictationCleanup)
+            } header: {
+                Text("Dictée")
+            } footer: {
+                #if os(macOS)
+                Text("Raccourci global : ⌃⌥D (Contrôle + Option + D). Le texte est collé dans l'appli au premier plan si Résumo a l'autorisation « Accessibilité » ; sinon il est copié.")
+                #else
+                Text("Le texte dicté est copié dans le presse-papiers. Astuce : associe « Dicter un texte » au bouton Action (Réglages › Bouton Action › Raccourci).")
+                #endif
+            }
+
+            Section {
+                Toggle("Toujours utiliser Whisper", isOn: $forceWhisper)
+                Picker("Modèle Whisper", selection: $whisperModel) {
+                    ForEach(WhisperEngine.models, id: \.id) { Text($0.label).tag($0.id) }
+                }
+                ForEach(MeetingLanguage.allCases.filter { $0 != .auto }) { lang in
+                    HStack {
+                        Text("\(lang.flag) \(lang.label)")
+                        Spacer()
+                        switch engineStatus[lang] {
+                        case .some(true): Text("Moteur Apple, en direct").foregroundStyle(.green)
+                        case .some(false): Text("Whisper, après l'enregistrement").foregroundStyle(.orange)
+                        case .none: ProgressView().controlSize(.small)
+                        }
+                    }
+                    .font(.callout)
+                }
+            } header: {
+                Text("Transcription (100 % sur l'appareil)")
+            } footer: {
+                Text("Le moteur Apple transcrit en direct. Whisper sert pour les langues que le moteur Apple ne gère pas sur cet appareil et pour le mode « Auto » ; son modèle est téléchargé une fois (plusieurs centaines de Mo).")
+            }
+
+            Section("Confidentialité") {
+                Label("Audio, transcriptions et résumés restent sur tes appareils et dans ton iCloud privé. Aucun serveur tiers.", systemImage: "lock.shield")
+                    .font(.callout)
+            }
+        }
+        .formStyle(.grouped)
+        .task {
+            for lang in MeetingLanguage.allCases where lang != .auto {
+                if let locale = lang.appleLocale { engineStatus[lang] = await SpeechSupport.appleSupports(locale) }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 480, minHeight: 560)
+        #endif
+    }
+}

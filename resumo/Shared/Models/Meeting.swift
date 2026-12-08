@@ -1,0 +1,130 @@
+import Foundation
+import SwiftData
+
+enum MeetingStatus: String, Codable {
+    case processing   // transcription / résumé en cours
+    case ready        // terminé
+    case failed       // erreur (voir errorMessage)
+}
+
+/// Une réunion enregistrée. Synchronisée par iCloud (base privée) entre iPhone et Mac.
+///
+/// Contraintes CloudKit respectées : toutes les propriétés ont une valeur par défaut,
+/// aucune contrainte d'unicité, aucune relation obligatoire. Les listes (segments,
+/// tâches…) sont stockées en JSON : c'est plus simple à synchroniser et le site web
+/// (CloudKit JS) peut les lire directement.
+@Model
+final class Meeting {
+    var id: UUID = UUID()
+    var title: String = ""
+    /// true tant que le titre n'a pas été saisi : l'IA peut alors le proposer.
+    var autoTitle: Bool = true
+    var createdAt: Date = Date()
+    var duration: Double = 0
+    var languageCode: String = MeetingLanguage.french.rawValue
+    var attendees: String = ""
+    var calendarEventID: String = ""
+    var sourceDevice: String = ""
+    var engine: String = ""
+    var statusRaw: String = MeetingStatus.processing.rawValue
+    var errorMessage: String = ""
+
+    /// Transcription en texte brut (« Intervenant : texte » par ligne) : recherche + web.
+    var transcriptText: String = ""
+    var segmentsJSON: String = "[]"
+
+    var summary: String = ""
+    var keyPointsJSON: String = "[]"
+    var actionItemsJSON: String = "[]"
+    var followUpEmail: String = ""
+
+    var translatedText: String = ""
+    var translatedLanguage: String = ""
+
+    /// Audio compressé (AAC). Stocké hors de la base et synchronisé en pièce jointe iCloud.
+    @Attribute(.externalStorage) var micAudio: Data?
+    /// Son des visios capturé sur le Mac (participants distants).
+    @Attribute(.externalStorage) var systemAudio: Data?
+
+    init(title: String, language: MeetingLanguage, attendees: String = "", calendarEventID: String = "") {
+        self.title = title
+        self.autoTitle = title.isEmpty
+        self.languageCode = language.rawValue
+        self.attendees = attendees
+        self.calendarEventID = calendarEventID
+        self.createdAt = Date()
+        #if os(macOS)
+        self.sourceDevice = "Mac"
+        #else
+        self.sourceDevice = "iPhone"
+        #endif
+    }
+
+    // MARK: - Accès typés
+
+    var status: MeetingStatus {
+        get { MeetingStatus(rawValue: statusRaw) ?? .ready }
+        set { statusRaw = newValue.rawValue }
+    }
+
+    var language: MeetingLanguage {
+        get { MeetingLanguage(rawValue: languageCode) ?? .french }
+        set { languageCode = newValue.rawValue }
+    }
+
+    var segments: [TranscriptSegment] {
+        get { JSONCoding.decode(segmentsJSON) ?? [] }
+        set {
+            segmentsJSON = JSONCoding.encode(newValue)
+            transcriptText = newValue.map { "\($0.speaker) : \($0.text)" }.joined(separator: "\n")
+        }
+    }
+
+    var keyPoints: [String] {
+        get { JSONCoding.decode(keyPointsJSON) ?? [] }
+        set { keyPointsJSON = JSONCoding.encode(newValue) }
+    }
+
+    var actionItems: [ActionItem] {
+        get { JSONCoding.decode(actionItemsJSON) ?? [] }
+        set { actionItemsJSON = JSONCoding.encode(newValue) }
+    }
+
+    var speakers: [String] {
+        var seen: [String] = []
+        for s in segments where !seen.contains(s.speaker) { seen.append(s.speaker) }
+        return seen
+    }
+
+    /// Renomme un intervenant partout dans la transcription.
+    func renameSpeaker(_ old: String, to new: String) {
+        let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != old else { return }
+        segments = segments.map { seg in
+            var s = seg
+            if s.speaker == old { s.speaker = trimmed }
+            return s
+        }
+    }
+
+    /// Transcription horodatée, utilisée comme entrée de l'IA.
+    var transcriptForAI: String {
+        segments.map { "[\(TimeFormat.clock($0.start))] \($0.speaker) : \($0.text)" }
+            .joined(separator: "\n")
+    }
+
+    var snapshot: MeetingSnapshot {
+        MeetingSnapshot(
+            title: title.isEmpty ? "Réunion" : title,
+            createdAt: createdAt,
+            duration: duration,
+            attendees: attendees,
+            language: language,
+            summary: summary,
+            keyPoints: keyPoints,
+            actionItems: actionItems,
+            segments: segments,
+            translatedText: translatedText
+        )
+    }
+}

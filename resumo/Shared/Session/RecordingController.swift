@@ -1,0 +1,298 @@
+import AVFoundation
+import Foundation
+import Observation
+import SwiftData
+
+/// Chef d'orchestre d'un enregistrement de réunion :
+/// sources audio → transcription en direct → sauvegarde → traitement (Whisper si besoin, résumé).
+@MainActor
+@Observable
+final class RecordingController {
+    static let shared = RecordingController()
+
+    enum Phase: Equatable {
+        case idle
+        case starting
+        case recording
+        case processing(String)
+    }
+
+    private(set) var phase: Phase = .idle
+    private(set) var startDate: Date?
+    var title = ""
+    private(set) var language: MeetingLanguage = .french
+    /// Phrases définitives reçues en direct.
+    private(set) var liveSegments: [TranscriptSegment] = []
+    /// Texte provisoire par intervenant.
+    private(set) var volatileText: [String: String] = [:]
+    /// false si la langue n'est pas gérée en direct (Whisper interviendra à la fin).
+    private(set) var liveTranscription = true
+    var lastError: String?
+    /// Réunion qui vient d'être créée (pour l'ouvrir automatiquement).
+    private(set) var lastMeetingID: UUID?
+
+    var isBusy: Bool { phase != .idle }
+    var isRecording: Bool { phase == .recording }
+
+    private var sources: [AudioSource] = []
+    private var files: [(speaker: String, url: URL)] = []
+    private var transcribers: [AppleLiveTranscriber] = []
+    private var attendees = ""
+    private var calendarEventID = ""
+    private var workDir: URL?
+
+    private init() {}
+
+    // MARK: - Démarrer
+
+    func start(title: String = "", attendees: String = "", calendarEventID: String = "", language: MeetingLanguage? = nil) async {
+        guard phase == .idle else { return }
+        if DictationController.shared.isRecording { await DictationController.shared.stop() }
+        phase = .starting
+        lastError = nil
+
+        guard await Permissions.microphone() else {
+            lastError = ResumoError.microphoneDenied.localizedDescription
+            phase = .idle
+            return
+        }
+
+        // Titre et participants repris de la réunion du calendrier en cours, si besoin.
+        var title = title, attendees = attendees, calendarEventID = calendarEventID
+        if title.isEmpty, let event = CalendarService.shared.currentEvent() {
+            title = event.title ?? ""
+            attendees = CalendarService.attendees(of: event)
+            calendarEventID = event.eventIdentifier ?? ""
+        }
+        self.title = title
+        self.attendees = attendees
+        self.calendarEventID = calendarEventID
+        self.language = language ?? AppSettings.meetingLanguage
+        liveSegments = []
+        volatileText = [:]
+
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("resumo-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        workDir = dir
+
+        var candidates: [AudioSource] = []
+        #if os(macOS)
+        candidates.append(MicSource(speaker: "Moi"))
+        if AppSettings.captureSystemAudio { candidates.append(SystemAudioSource(speaker: "Participants")) }
+        #else
+        candidates.append(MicSource(speaker: "Intervenant"))
+        #endif
+
+        // Transcription en direct si le moteur Apple gère la langue.
+        var useApple = false
+        if !AppSettings.forceWhisper, let locale = self.language.appleLocale {
+            useApple = await SpeechSupport.appleSupports(locale)
+        }
+        liveTranscription = useApple
+
+        for (index, source) in candidates.enumerated() {
+            let url = dir.appendingPathComponent("source\(index).m4a")
+            if useApple, let locale = self.language.appleLocale {
+                let transcriber = AppleLiveTranscriber(speaker: source.speaker)
+                transcriber.onFinal = { [weak self] segment in self?.liveSegments.append(segment) }
+                transcriber.onVolatile = { [weak self, speaker = source.speaker] text in self?.volatileText[speaker] = text }
+                do {
+                    try await transcriber.start(locale: locale)
+                    transcribers.append(transcriber)
+                    source.onBuffer = AppleLiveTranscriber.forwarder(to: transcriber)
+                } catch {
+                    liveTranscription = false
+                    lastError = "Transcription en direct indisponible (\(error.localizedDescription)). Elle sera faite à la fin."
+                }
+            }
+            do {
+                try await source.start(fileURL: url)
+                sources.append(source)
+                files.append((source.speaker, url))
+            } catch {
+                if index == 0 {
+                    // Le micro est indispensable.
+                    lastError = error.localizedDescription
+                    await cancel()
+                    return
+                }
+                lastError = ResumoError.systemAudio(error.localizedDescription).localizedDescription
+            }
+        }
+
+        startDate = Date()
+        phase = .recording
+        #if os(iOS)
+        LiveActivityManager.start(title: title.isEmpty ? "Réunion" : title, startDate: startDate ?? Date())
+        #endif
+    }
+
+    // MARK: - Arrêter et traiter
+
+    func stop() async {
+        guard phase == .recording else { return }
+        phase = .processing("Finalisation de l'enregistrement…")
+        #if os(iOS)
+        LiveActivityManager.setProcessing()
+        #endif
+
+        for source in sources { await source.stop() }
+        var segments: [TranscriptSegment] = []
+        for transcriber in transcribers { segments += await transcriber.finish() }
+
+        let duration = Date().timeIntervalSince(startDate ?? Date())
+        let context = ModelStore.shared.mainContext
+        let meeting = Meeting(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                              language: language, attendees: attendees, calendarEventID: calendarEventID)
+        if meeting.title.isEmpty { meeting.title = Self.defaultTitle(for: meeting.createdAt) }
+        meeting.duration = duration
+        meeting.micAudio = files.first.flatMap { try? Data(contentsOf: $0.url) }
+        if files.count > 1 { meeting.systemAudio = try? Data(contentsOf: files[1].url) }
+        context.insert(meeting)
+        try? context.save()
+        lastMeetingID = meeting.id
+
+        await MeetingProcessor.process(meeting, files: files,
+                                       liveSegments: liveTranscription ? segments : nil,
+                                       context: context) { [weak self] step in
+            self?.phase = .processing(step)
+        }
+
+        #if os(iOS)
+        LiveActivityManager.end()
+        #endif
+        cleanUp()
+        phase = .idle
+    }
+
+    /// Abandon sans sauvegarde (erreur au démarrage).
+    func cancel() async {
+        for source in sources { await source.stop() }
+        for transcriber in transcribers { _ = await transcriber.finish() }
+        #if os(iOS)
+        LiveActivityManager.end()
+        #endif
+        cleanUp()
+        phase = .idle
+    }
+
+    private func cleanUp() {
+        sources = []
+        transcribers = []
+        files = []
+        volatileText = [:]
+        if let workDir { try? FileManager.default.removeItem(at: workDir) }
+        workDir = nil
+        startDate = nil
+    }
+
+    static func defaultTitle(for date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR")
+        f.dateFormat = "'Réunion du' d MMMM 'à' HH'h'mm"
+        return f.string(from: date)
+    }
+}
+
+/// Traitement après enregistrement (ou import, ou nouvelle transcription).
+@MainActor
+enum MeetingProcessor {
+    /// - liveSegments: transcription faite en direct ; nil = transcrire les fichiers.
+    static func process(_ meeting: Meeting,
+                        files: [(speaker: String, url: URL)],
+                        liveSegments: [TranscriptSegment]?,
+                        context: ModelContext,
+                        progress: @escaping (String) -> Void) async {
+        meeting.status = .processing
+        meeting.errorMessage = ""
+        do {
+            if let liveSegments {
+                meeting.segments = liveSegments.sorted { $0.start < $1.start }
+                meeting.engine = "Apple (sur l'appareil, en direct)"
+            } else {
+                var all: [TranscriptSegment] = []
+                var engine = ""
+                for (index, file) in files.enumerated() {
+                    progress(files.count > 1 ? "Transcription \(index + 1)/\(files.count)…" : "Transcription…")
+                    let result = try await FileTranscriber.transcribe(url: file.url, language: meeting.language, speaker: file.speaker)
+                    all += result.segments
+                    engine = result.engine
+                }
+                meeting.segments = all.sorted { $0.start < $1.start }
+                meeting.engine = engine
+            }
+            try? context.save()
+
+            if AppSettings.autoSummarize, !meeting.segments.isEmpty, Summarizer.unavailableReason == nil {
+                progress("Résumé avec Apple Intelligence…")
+                try await summarize(meeting)
+            }
+            meeting.status = .ready
+        } catch {
+            meeting.status = .failed
+            meeting.errorMessage = error.localizedDescription
+        }
+        try? context.save()
+    }
+
+    static func summarize(_ meeting: Meeting) async throws {
+        let result = try await Summarizer.summarize(transcript: meeting.transcriptForAI,
+                                                    attendees: meeting.attendees,
+                                                    outputLanguage: AppSettings.summaryLanguage)
+        meeting.summary = result.summary
+        meeting.keyPoints = result.keyPoints
+        meeting.actionItems = result.actionItems.map { ActionItem(task: $0.task, owner: $0.owner, due: $0.due) }
+        if meeting.autoTitle, !result.title.isEmpty { meeting.title = result.title }
+    }
+
+    /// Écrit l'audio stocké d'une réunion dans des fichiers temporaires (pour la retranscrire).
+    static func audioFiles(of meeting: Meeting) -> [(speaker: String, url: URL)] {
+        var out: [(speaker: String, url: URL)] = []
+        let dir = FileManager.default.temporaryDirectory
+        let speakers = meeting.sourceDevice == "Mac" ? ["Moi", "Participants"] : ["Intervenant", "Participants"]
+        for (index, data) in [meeting.micAudio, meeting.systemAudio].enumerated() {
+            guard let data else { continue }
+            let url = dir.appendingPathComponent("\(meeting.id.uuidString)-\(index).m4a")
+            if (try? data.write(to: url, options: .atomic)) != nil { out.append((speaker: speakers[index], url: url)) }
+        }
+        return out
+    }
+
+    /// Nouvelle transcription (ex. mauvaise langue choisie au départ).
+    static func retranscribe(_ meeting: Meeting, language: MeetingLanguage, context: ModelContext) async {
+        meeting.language = language
+        let files = audioFiles(of: meeting)
+        guard !files.isEmpty else {
+            meeting.errorMessage = "Aucun audio enregistré pour cette réunion."
+            return
+        }
+        await process(meeting, files: files, liveSegments: nil, context: context) { _ in }
+        files.forEach { try? FileManager.default.removeItem(at: $0.url) }
+    }
+
+    /// Import d'un fichier audio/vidéo (mémo vocal, enregistrement Zoom…).
+    static func importFile(_ url: URL, language: MeetingLanguage, context: ModelContext) async {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+
+        let meeting = Meeting(title: url.deletingPathExtension().lastPathComponent, language: language)
+        meeting.autoTitle = true
+        let local = FileManager.default.temporaryDirectory.appendingPathComponent("import-\(UUID().uuidString).\(url.pathExtension)")
+        do {
+            try FileManager.default.copyItem(at: url, to: local)
+            let asset = AVURLAsset(url: local)
+            meeting.duration = (try? await asset.load(.duration).seconds) ?? 0
+            if (try? FileManager.default.attributesOfItem(atPath: local.path)[.size] as? Int) ?? 0 < 200_000_000 {
+                meeting.micAudio = try? Data(contentsOf: local)
+            }
+        } catch {
+            meeting.status = .failed
+            meeting.errorMessage = error.localizedDescription
+        }
+        context.insert(meeting)
+        try? context.save()
+        guard meeting.status != .failed else { return }
+        await process(meeting, files: [(speaker: "Intervenant", url: local)], liveSegments: nil, context: context) { _ in }
+        try? FileManager.default.removeItem(at: local)
+    }
+}
