@@ -2,7 +2,12 @@
 # Sur le Mac :  bash setup-mac.sh   (ou : brew install xcodegen && xcodegen generate)
 #
 # ➜ UNE SEULE CHOSE À MODIFIER À LA MAIN : BUNDLE_ID_BASE (le script le fait pour toi).
-#   L'équipe de signature (compte développeur payant) se choisit ensuite dans Xcode.
+#
+# SIGNATURE — deux modes, réglés par SIGNING_MODE ci-dessous :
+#   - ""       : complet (iCloud + notifications push). Demande le programme payant :
+#                mets aussi DEVELOPMENT_TEAM = Team ID de l'équipe payante.
+#   - "-Local" : version locale pour l'équipe gratuite (« Personal Team ») :
+#                pas de synchro iCloud ni de push, chaque appareil garde ses notes.
 #
 # Cibles :
 #   - Resumo         : appli iPhone (iOS 26+)
@@ -35,7 +40,9 @@ settings:
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGN_STYLE: Automatic
-    DEVELOPMENT_TEAM: ""
+    # Équipe gratuite en attendant l'activation du programme payant.
+    DEVELOPMENT_TEAM: A9AJ3Z2J9K
+    SIGNING_MODE: "-Local"
     ASSETCATALOG_COMPILER_APPICON_NAME: ""
 
 targets:
@@ -67,18 +74,10 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: resumo
             CFBundleURLSchemes: [resumo]
-    entitlements:
-      path: iOS/Resumo.entitlements
-      properties:
-        aps-environment: development
-        com.apple.developer.icloud-container-identifiers:
-          - $(ICLOUD_CONTAINER)
-        com.apple.developer.icloud-services:
-          - CloudKit
-        com.apple.security.application-groups:
-          - $(APP_GROUP_ID)
     settings:
       base:
+        # Fichiers d'autorisations écrits à la main (voir SIGNING_MODE).
+        CODE_SIGN_ENTITLEMENTS: iOS/Resumo$(SIGNING_MODE).entitlements
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_BASE)
         TARGETED_DEVICE_FAMILY: "1"
 
@@ -97,13 +96,9 @@ targets:
         AppGroupID: $(APP_GROUP_ID)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
-    entitlements:
-      path: Widgets/ResumoWidgets.entitlements
-      properties:
-        com.apple.security.application-groups:
-          - $(APP_GROUP_ID)
     settings:
       base:
+        CODE_SIGN_ENTITLEMENTS: Widgets/ResumoWidgets$(SIGNING_MODE).entitlements
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_BASE).widgets
         TARGETED_DEVICE_FAMILY: "1"
 
@@ -128,21 +123,11 @@ targets:
         NSSpeechRecognitionUsageDescription: "La transcription se fait sur le Mac, sans envoyer l'audio à un serveur."
         NSCalendarsFullAccessUsageDescription: "Résumo lit ton calendrier pour te rappeler d'enregistrer au début d'une réunion et reprendre son titre et ses participants."
         NSRemindersFullAccessUsageDescription: "Résumo crée des rappels pour les tâches datées détectées dans tes enregistrements (« envoyer le devis vendredi »)."
-    entitlements:
-      path: Mac/ResumoMac.entitlements
-      properties:
-        # Pas de bac à sable : nécessaire pour coller la dictée dans les autres applis
-        # et détecter les visios. L'appli n'est pas destinée au Mac App Store.
-        com.apple.security.app-sandbox: false
-        com.apple.security.device.audio-input: true
-        com.apple.security.personal-information.calendars: true
-        com.apple.developer.aps-environment: development
-        com.apple.developer.icloud-container-identifiers:
-          - $(ICLOUD_CONTAINER)
-        com.apple.developer.icloud-services:
-          - CloudKit
     settings:
       base:
+        # Pas de bac à sable (voir Mac/ResumoMac.entitlements) : nécessaire pour coller
+        # la dictée dans les autres applis et détecter les visios.
+        CODE_SIGN_ENTITLEMENTS: Mac/ResumoMac$(SIGNING_MODE).entitlements
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_BASE).mac
         PRODUCT_NAME: Resumo
         ENABLE_HARDENED_RUNTIME: YES
