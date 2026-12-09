@@ -28,7 +28,7 @@ packages:
 
 settings:
   base:
-    BUNDLE_ID_BASE: com.tonprenom.resumo
+    BUNDLE_ID_BASE: com.munker.resumo
     ICLOUD_CONTAINER: iCloud.$(BUNDLE_ID_BASE)
     APP_GROUP_ID: group.$(BUNDLE_ID_BASE)
     SWIFT_VERSION: "5.0"
