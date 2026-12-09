@@ -10,6 +10,8 @@ import ScreenCaptureKit
 final class SystemAudioSource: NSObject, AudioSource, SCStreamOutput, SCStreamDelegate {
     let speaker: String
     var onBuffer: ((AVAudioPCMBuffer) -> Void)?
+    var onLevel: ((Float) -> Void)?
+    var isPaused = false
 
     private var stream: SCStream?
     private var writer: AVAudioFile?
@@ -60,6 +62,7 @@ final class SystemAudioSource: NSObject, AudioSource, SCStreamOutput, SCStreamDe
         guard type == .audio, sampleBuffer.isValid, let pcm = sampleBuffer.pcmBuffer(),
               let mono = AudioFiles.monoFormat(sampleRate: pcm.format.sampleRate),
               let monoBuffer = try? converter.convert(pcm, to: mono) else { return }
+        if isPaused { return }
         if writer == nil, let fileURL {
             writer = try? AudioFiles.makeWriter(url: fileURL, format: mono)
         }

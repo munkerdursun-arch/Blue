@@ -3,90 +3,82 @@ import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Écran principal iPhone : liste des réunions, gros bouton d'enregistrement, dictée.
+/// Racine iPhone : 5 onglets (Bibliothèque, Tâches, Assistant, Stats, Réglages)
+/// et la barre flottante « ● Enregistrer | Importer ».
 struct RootView: View {
+    enum TabID: Hashable { case library, tasks, assistant, stats, settings }
+
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
 
     @State private var recorder = RecordingController.shared
-    @State private var search = ""
-    @State private var path: [Meeting] = []
-    @State private var showSettings = false
+    @State private var tab: TabID = .library
+    @State private var libraryPath = NavigationPath()
     @State private var showDictation = false
     @State private var dictationAutoStart = false
     @State private var showImporter = false
     @State private var importing = false
-    @State private var onboarded = UserDefaults.standard.bool(forKey: "onboarded")
+    @State private var showOnboarding = !UserDefaults.standard.bool(forKey: "onboarded")
 
     var body: some View {
-        NavigationStack(path: $path) {
-            List {
-                if !onboarded { onboardingCard }
-                if let error = recorder.lastError, !recorder.isBusy {
-                    Banner(text: error, systemImage: "exclamationmark.triangle")
-                }
-                if importing { HStack { ProgressView(); Text("Import et transcription…") } }
-                upcomingSection
-                ForEach(MeetingSearch.filter(meetings, query: search)) { meeting in
-                    NavigationLink(value: meeting) { MeetingRow(meeting: meeting) }
-                }
-                .onDelete { offsets in
-                    let visible = MeetingSearch.filter(meetings, query: search)
-                    offsets.map { visible[$0] }.forEach { context.delete($0) }
-                    try? context.save()
-                }
-                if meetings.isEmpty {
-                    ContentUnavailableView("Aucune réunion",
-                                           systemImage: "waveform",
-                                           description: Text("Touche le bouton rouge pour enregistrer ta première réunion."))
+        TabView(selection: $tab) {
+            Tab("Bibliothèque", systemImage: "books.vertical.fill", value: TabID.library) {
+                NavigationStack(path: $libraryPath) {
+                    LibraryView()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button { dictationAutoStart = false; showDictation = true } label: {
+                                    Label("Dicter un texte", systemImage: "text.bubble")
+                                }
+                            }
+                        }
                 }
             }
-            .searchable(text: $search, prompt: "Rechercher dans les réunions")
-            .navigationTitle("Résumo")
-            .navigationDestination(for: Meeting.self) { MeetingDetailView(meeting: $0) }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button { dictationAutoStart = false; showDictation = true } label: { Label("Dicter un texte", systemImage: "mic") }
-                        Button { showImporter = true } label: { Label("Importer un fichier audio", systemImage: "square.and.arrow.down") }
-                    } label: { Image(systemName: "plus.circle") }
-                }
+            Tab("Tâches", systemImage: "checklist", value: TabID.tasks) {
+                NavigationStack { TasksView() }
             }
-            .safeAreaInset(edge: .bottom) {
-                RecordButton(isRecording: false) {
-                    Task { await recorder.start() }
-                }
-                .padding(.bottom, 8)
-                .disabled(recorder.isBusy)
+            .badge(openTasks)
+            Tab("Assistant", systemImage: "sparkles", value: TabID.assistant) {
+                NavigationStack { AssistantView() }
+            }
+            Tab("Stats", systemImage: "chart.bar.fill", value: TabID.stats) {
+                NavigationStack { StatsView() }
+            }
+            Tab("Réglages", systemImage: "gearshape.fill", value: TabID.settings) {
+                NavigationStack { SettingsView().navigationTitle("Réglages") }
             }
         }
-        .fullScreenCover(isPresented: Binding(get: { recorder.isBusy }, set: { _ in })) {
-            NavigationStack {
-                RecordingView()
-                    .navigationTitle("Enregistrement")
-                    .navigationBarTitleDisplayMode(.inline)
+        .tint(Theme.accent)
+        .overlay(alignment: .bottom) {
+            if tab != .settings && tab != .assistant {
+                RecordPill(importing: importing,
+                           onRecord: { Task { await recorder.start() } },
+                           onImport: { showImporter = true })
+                    .padding(.bottom, 62)
+                    .disabled(recorder.isBusy || importing)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+        }
+        .animation(.snappy, value: tab)
+        .fullScreenCover(isPresented: Binding(get: { recorder.isBusy }, set: { _ in })) {
+            RecordingView()
         }
         .onChange(of: recorder.isBusy) { _, busy in
-            // À la fin du traitement, ouvrir la réunion qui vient d'être créée.
+            // À la fin du traitement, ouvrir la note qui vient d'être créée.
             if !busy, let id = recorder.lastMeetingID, let meeting = meetings.first(where: { $0.id == id }) {
-                path = [meeting]
-            }
-        }
-        .sheet(isPresented: $showSettings) {
-            NavigationStack {
-                SettingsView()
-                    .navigationTitle("Réglages")
-                    .toolbar { Button("OK") { showSettings = false } }
+                tab = .library
+                libraryPath = NavigationPath()
+                libraryPath.append(meeting)
             }
         }
         .sheet(isPresented: $showDictation) {
             DictationView(autoStart: dictationAutoStart)
                 .presentationDetents([.medium])
+        }
+        .sheet(isPresented: $showOnboarding) {
+            OnboardingView { showOnboarding = false }
+                .interactiveDismissDisabled()
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio, .movie, .mpeg4Audio]) { result in
             guard case .success(let url) = result else { return }
@@ -111,6 +103,8 @@ struct RootView: View {
         }
     }
 
+    private var openTasks: Int { meetings.reduce(0) { $0 + $1.openTaskCount } }
+
     private func handlePendingAction() {
         switch PendingAction.consume() {
         case .recordMeeting: Task { await recorder.start() }
@@ -119,54 +113,88 @@ struct RootView: View {
         case nil: break
         }
     }
+}
 
-    // MARK: - Prochaines réunions du calendrier
+/// Barre flottante « ● Enregistrer | Importer ».
+struct RecordPill: View {
+    var importing = false
+    let onRecord: () -> Void
+    let onImport: () -> Void
 
-    @ViewBuilder private var upcomingSection: some View {
-        let events = CalendarService.shared.upcomingEvents(hours: 12).prefix(3)
-        if !events.isEmpty && search.isEmpty {
-            Section("Prochaines réunions") {
-                ForEach(Array(events), id: \.eventIdentifier) { event in
-                    Button {
-                        Task {
-                            await recorder.start(title: event.title ?? "",
-                                                 attendees: CalendarService.attendees(of: event),
-                                                 calendarEventID: event.eventIdentifier ?? "")
-                        }
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(event.title ?? "Réunion").foregroundStyle(.primary)
-                                Text(event.startDate, format: .dateTime.hour().minute()).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "record.circle").foregroundStyle(.red)
-                        }
-                    }
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: onRecord) {
+                HStack(spacing: 8) {
+                    Circle().fill(Theme.record).frame(width: 12, height: 12)
+                    Text("Enregistrer").font(.headline)
                 }
+                .padding(.leading, 22).padding(.trailing, 18).padding(.vertical, 14)
             }
+            .accessibilityLabel("Enregistrer une note")
+            Rectangle().fill(.white.opacity(0.3)).frame(width: 1, height: 24)
+            Button(action: onImport) {
+                HStack(spacing: 6) {
+                    if importing { ProgressView().tint(.white).controlSize(.small) } else { Image(systemName: "square.and.arrow.down") }
+                    Text(importing ? "Import…" : "Importer").font(.headline)
+                }
+                .padding(.leading, 18).padding(.trailing, 22).padding(.vertical, 14)
+            }
+            .accessibilityLabel("Importer un fichier audio")
         }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .background(Theme.accent, in: Capsule())
+        .shadow(color: Theme.accent.opacity(0.35), radius: 14, y: 6)
     }
+}
 
-    // MARK: - Premier lancement
+/// Premier lancement : autorisations micro, notifications, calendrier, rappels.
+struct OnboardingView: View {
+    let onDone: () -> Void
+    @State private var working = false
 
-    private var onboardingCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Bienvenue dans Résumo").font(.headline)
-            Text("Tout se passe sur ton iPhone : transcription, résumé et traduction. Autorise le micro, les notifications et le calendrier pour être prévenu au début de chaque réunion.")
-                .font(.callout).foregroundStyle(.secondary)
-            Button("Autoriser") {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            Spacer()
+            IconBadge(symbol: "waveform", size: 64)
+            Text("Bienvenue dans Résumo").font(.largeTitle.weight(.bold))
+            VStack(alignment: .leading, spacing: 14) {
+                feature("mic.fill", "Enregistre tout", "Réunions, idées, cours, appels : transcrits sur ton iPhone.")
+                feature("sparkles", "Résumés et formats", "Compte rendu, e-mail, article, fiche… en un geste.")
+                feature("folder.fill", "Rangé tout seul", "Catégories, tags et dossiers choisis par l'IA.")
+                feature("bell.fill", "Rappels intelligents", "Les tâches datées deviennent des rappels Apple.")
+                feature("lock.fill", "Privé", "Rien ne quitte tes appareils, à part ta synchro iCloud.")
+            }
+            Spacer()
+            Button {
+                working = true
                 Task {
                     _ = await Permissions.microphone()
                     await NotificationService.shared.requestAuthorization()
                     _ = await CalendarService.shared.requestAccess()
+                    if AppSettings.autoReminders { _ = await RemindersService.shared.requestAccess() }
                     await CalendarService.shared.scheduleReminders()
                     UserDefaults.standard.set(true, forKey: "onboarded")
-                    onboarded = true
+                    working = false
+                    onDone()
                 }
+            } label: {
+                Text(working ? "Un instant…" : "Continuer").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).tint(Theme.accent).controlSize(.large)
+            .disabled(working)
         }
-        .padding(.vertical, 6)
+        .padding(28)
+        .themedBackground()
+    }
+
+    private func feature(_ symbol: String, _ title: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            IconBadge(symbol: symbol, size: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(text).font(.callout).foregroundStyle(.secondary)
+            }
+        }
     }
 }

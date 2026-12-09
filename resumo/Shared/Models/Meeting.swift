@@ -7,7 +7,8 @@ enum MeetingStatus: String, Codable {
     case failed       // erreur (voir errorMessage)
 }
 
-/// Une réunion enregistrée. Synchronisée par iCloud (base privée) entre iPhone et Mac.
+/// Une note vocale (réunion, mémo, idée, cours…). Le nom « Meeting » est historique.
+/// Synchronisée par iCloud (base privée) entre iPhone et Mac.
 ///
 /// Contraintes CloudKit respectées : toutes les propriétés ont une valeur par défaut,
 /// aucune contrainte d'unicité, aucune relation obligatoire. Les listes (segments,
@@ -40,6 +41,19 @@ final class Meeting {
 
     var translatedText: String = ""
     var translatedLanguage: String = ""
+
+    // Organisation (inspirée de Voicely : dossiers, tags, favoris, catégories)
+    /// Identifiant du dossier (Folder.id), vide = aucun dossier.
+    var folderID: String = ""
+    var tagsJSON: String = "[]"
+    var categoryRaw: String = NoteCategory.memo.rawValue
+    /// true tant que la catégorie n'a pas été choisie à la main : l'IA peut la proposer.
+    var autoCategory: Bool = true
+    var isFavorite: Bool = false
+    /// Moments marqués pendant l'enregistrement (secondes depuis le début).
+    var highlightsJSON: String = "[]"
+    /// Textes générés par « Transformer en… » : [NoteFormat.rawValue: texte].
+    var formatsJSON: String = "{}"
 
     /// Audio compressé (AAC). Stocké hors de la base et synchronisé en pièce jointe iCloud.
     @Attribute(.externalStorage) var micAudio: Data?
@@ -90,6 +104,39 @@ final class Meeting {
         set { actionItemsJSON = JSONCoding.encode(newValue) }
     }
 
+    var tags: [String] {
+        get { JSONCoding.decode(tagsJSON) ?? [] }
+        set {
+            var seen: [String] = []
+            for tag in newValue.map({ Self.normalizeTag($0) }) where !tag.isEmpty && !seen.contains(tag) { seen.append(tag) }
+            tagsJSON = JSONCoding.encode(seen)
+        }
+    }
+
+    var category: NoteCategory {
+        get { NoteCategory(rawValue: categoryRaw) ?? .memo }
+        set { categoryRaw = newValue.rawValue }
+    }
+
+    var highlights: [Double] {
+        get { JSONCoding.decode(highlightsJSON) ?? [] }
+        set { highlightsJSON = JSONCoding.encode(newValue.sorted()) }
+    }
+
+    var formats: [String: String] {
+        get { JSONCoding.decode(formatsJSON) ?? [:] }
+        set { formatsJSON = JSONCoding.encodeObject(newValue) }
+    }
+
+    var openTaskCount: Int { actionItems.filter { !$0.done }.count }
+
+    /// « #Budget Projet » → « budget projet » : tags en minuscules, sans #.
+    static func normalizeTag(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+            .lowercased()
+    }
+
     var speakers: [String] {
         var seen: [String] = []
         for s in segments where !seen.contains(s.speaker) { seen.append(s.speaker) }
@@ -124,7 +171,10 @@ final class Meeting {
             keyPoints: keyPoints,
             actionItems: actionItems,
             segments: segments,
-            translatedText: translatedText
+            translatedText: translatedText,
+            category: category,
+            tags: tags,
+            highlights: highlights
         )
     }
 }

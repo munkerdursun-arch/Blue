@@ -6,7 +6,7 @@ enum ModelStore {
     static let shared: ModelContainer = make()
 
     private static func make() -> ModelContainer {
-        let schema = Schema([Meeting.self])
+        let schema = Schema([Meeting.self, Folder.self])
         do {
             // .automatic : utilise le conteneur iCloud déclaré dans les entitlements.
             let config = ModelConfiguration(schema: schema, cloudKitDatabase: .automatic)

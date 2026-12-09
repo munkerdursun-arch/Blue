@@ -114,6 +114,9 @@
       actionItems: parseJSON(get('actionItemsJSON'), []),
       translatedText,
       followUpEmail,
+      category: get('categoryRaw') || 'memo',
+      tags: parseJSON(get('tagsJSON'), []),
+      isFavorite: !!get('isFavorite'),
       micAudio: assetURL(f, 'micAudio'),
       systemAudio: assetURL(f, 'systemAudio'),
     };
@@ -196,11 +199,22 @@
 
   // ------------------------------------------------------------------ affichage
 
+  const CATEGORIES = {
+    meeting: 'Réunion', call: 'Appel', memo: 'Mémo', idea: 'Idée',
+    lecture: 'Cours', interview: 'Entretien', journal: 'Journal',
+  };
+
   function matches(meeting, query) {
     if (!query) return true;
     const q = query.toLocaleLowerCase('fr');
-    return [meeting.title, meeting.attendees, meeting.summary, meeting.transcriptText]
+    return [meeting.title, meeting.attendees, meeting.summary, meeting.transcriptText, meeting.tags.join(' ')]
       .some((text) => (text || '').toLocaleLowerCase('fr').includes(q));
+  }
+
+  // Les dates Swift (Codable par défaut) sont en secondes depuis le 1er janvier 2001.
+  function dueText(value) {
+    const date = typeof value === 'number' ? new Date((value + 978307200) * 1000) : new Date(value);
+    return isNaN(date) ? '' : shortDate.format(date);
   }
 
   function renderList() {
@@ -209,7 +223,8 @@
     list.innerHTML = visible.map((m) => `
       <li>
         <button class="item${m.id === selectedId ? ' selected' : ''}" data-id="${escapeHTML(m.id)}">
-          <span class="item-title">${escapeHTML(m.title)}</span>
+          <span class="item-title">${m.isFavorite ? '★ ' : ''}${escapeHTML(m.title)}</span>
+          <span class="item-meta"><span class="chip">${escapeHTML(CATEGORIES[m.category] || m.category)}</span>${m.tags.map((t) => ` <span class="chip tag">#${escapeHTML(t)}</span>`).join('')}</span>
           <span class="item-meta">${m.createdAt ? escapeHTML(shortDate.format(m.createdAt)) : ''} · ${escapeHTML(durationText(m.duration))} ${FLAGS[m.language] || ''}</span>
           ${m.summary ? `<span class="item-summary">${escapeHTML(m.summary)}</span>` : ''}
         </button>
@@ -227,7 +242,7 @@
     const tasks = m.actionItems.length
       ? `<h3>Tâches</h3><ul class="tasks">${m.actionItems.map((t) => `
           <li class="${t.done ? 'done' : ''}">${t.done ? '☑' : '☐'} ${escapeHTML(t.task)}
-          ${t.owner || t.due ? `<span class="muted"> — ${escapeHTML([t.owner, t.due].filter(Boolean).join(' · '))}</span>` : ''}</li>`).join('')}</ul>` : '';
+          ${t.owner || t.due || t.dueDate ? `<span class="muted"> — ${escapeHTML([t.owner, t.dueDate ? dueText(t.dueDate) : t.due].filter(Boolean).join(' · '))}</span>` : ''}</li>`).join('')}</ul>` : '';
     const transcript = m.segments.length
       ? m.segments.map((s) => `
           <p class="segment"><span class="speaker">${escapeHTML(s.speaker)} · ${clock(s.start)}</span>${escapeHTML(s.text)}</p>`).join('')
@@ -236,7 +251,8 @@
       .map((url, i) => `<label class="audio">${i === 0 ? 'Micro' : 'Participants (visio)'}<audio controls preload="none" src="${escapeHTML(url)}"></audio></label>`).join('');
 
     detail.innerHTML = `
-      <h1>${escapeHTML(m.title)}</h1>
+      <p><span class="chip">${escapeHTML(CATEGORIES[m.category] || m.category)}</span>${m.tags.map((t) => ` <span class="chip tag">#${escapeHTML(t)}</span>`).join('')}</p>
+      <h1>${m.isFavorite ? '★ ' : ''}${escapeHTML(m.title)}</h1>
       <p class="muted">${m.createdAt ? escapeHTML(dateFormat.format(m.createdAt)) : ''} · ${escapeHTML(durationText(m.duration))} · ${FLAGS[m.language] || ''} · ${escapeHTML(m.device)}</p>
       ${m.attendees ? `<p><strong>Participants :</strong> ${escapeHTML(m.attendees)}</p>` : ''}
       ${m.status === 'processing' ? '<p class="notice">Traitement en cours sur l\'appareil…</p>' : ''}

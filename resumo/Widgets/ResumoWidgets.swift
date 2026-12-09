@@ -26,6 +26,8 @@ struct RecordingLiveActivity: Widget {
                     Text(context.attributes.title).font(.headline).lineLimit(1)
                     if context.state.isProcessing {
                         Text("Transcription et résumé…").font(.subheadline).foregroundStyle(.secondary)
+                    } else if context.state.isPaused {
+                        Text("En pause").font(.title3).foregroundStyle(.secondary)
                     } else {
                         Text(context.state.startDate, style: .timer).font(.title3.monospacedDigit())
                     }

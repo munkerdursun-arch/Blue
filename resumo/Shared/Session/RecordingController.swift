@@ -30,6 +30,15 @@ final class RecordingController {
     var lastError: String?
     /// Réunion qui vient d'être créée (pour l'ouvrir automatiquement).
     private(set) var lastMeetingID: UUID?
+    /// Niveaux sonores récents (0…1) pour l'onde animée.
+    private(set) var levels: [Float] = Array(repeating: 0, count: 48)
+    private(set) var isPaused = false
+    private var pausedTotal: TimeInterval = 0
+    private var pauseStartedAt: Date?
+    /// Moments marqués (secondes d'enregistrement).
+    private(set) var highlights: [Double] = []
+    /// Type choisi avant ou pendant l'enregistrement (nil = laisser l'IA décider).
+    var category: NoteCategory?
 
     var isBusy: Bool { phase != .idle }
     var isRecording: Bool { phase == .recording }
@@ -70,6 +79,11 @@ final class RecordingController {
         self.language = language ?? AppSettings.meetingLanguage
         liveSegments = []
         volatileText = [:]
+        levels = Array(repeating: 0, count: 48)
+        highlights = []
+        isPaused = false
+        pausedTotal = 0
+        pauseStartedAt = nil
 
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("resumo-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -105,6 +119,7 @@ final class RecordingController {
                     lastError = "Transcription en direct indisponible (\(error.localizedDescription)). Elle sera faite à la fin."
                 }
             }
+            if index == 0 { source.onLevel = Self.levelForwarder(to: self) }
             do {
                 try await source.start(fileURL: url)
                 sources.append(source)
@@ -127,6 +142,51 @@ final class RecordingController {
         #endif
     }
 
+    // MARK: - Pendant l'enregistrement
+
+    /// Temps enregistré (pauses exclues).
+    func elapsed(at date: Date = Date()) -> TimeInterval {
+        guard let startDate else { return 0 }
+        let currentPause = pauseStartedAt.map { date.timeIntervalSince($0) } ?? 0
+        return max(0, date.timeIntervalSince(startDate) - pausedTotal - currentPause)
+    }
+
+    func togglePause() {
+        guard phase == .recording else { return }
+        if isPaused {
+            if let pauseStartedAt { pausedTotal += Date().timeIntervalSince(pauseStartedAt) }
+            pauseStartedAt = nil
+            isPaused = false
+        } else {
+            pauseStartedAt = Date()
+            isPaused = true
+        }
+        sources.forEach { $0.isPaused = isPaused }
+        #if os(iOS)
+        LiveActivityManager.update(elapsed: elapsed(), paused: isPaused)
+        #endif
+    }
+
+    /// « Marquer un moment » : retrouvé ensuite dans la note, avec lecture directe.
+    func addHighlight() {
+        guard phase == .recording else { return }
+        highlights.append(elapsed())
+    }
+
+    fileprivate func pushLevel(_ level: Float) {
+        levels.removeFirst()
+        levels.append(level)
+    }
+
+    /// Fermeture appelée depuis le thread audio, qui repasse sur le thread principal.
+    nonisolated private static func levelForwarder(to controller: RecordingController) -> (Float) -> Void {
+        { [weak controller] level in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { controller?.pushLevel(level) }
+            }
+        }
+    }
+
     // MARK: - Arrêter et traiter
 
     func stop() async {
@@ -140,12 +200,17 @@ final class RecordingController {
         var segments: [TranscriptSegment] = []
         for transcriber in transcribers { segments += await transcriber.finish() }
 
-        let duration = Date().timeIntervalSince(startDate ?? Date())
+        let duration = elapsed()
         let context = ModelStore.shared.mainContext
         let meeting = Meeting(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
                               language: language, attendees: attendees, calendarEventID: calendarEventID)
         if meeting.title.isEmpty { meeting.title = Self.defaultTitle(for: meeting.createdAt) }
         meeting.duration = duration
+        meeting.highlights = highlights
+        if let category {
+            meeting.category = category
+            meeting.autoCategory = false
+        }
         meeting.micAudio = files.first.flatMap { try? Data(contentsOf: $0.url) }
         if files.count > 1 { meeting.systemAudio = try? Data(contentsOf: files[1].url) }
         context.insert(meeting)
@@ -184,6 +249,10 @@ final class RecordingController {
         if let workDir { try? FileManager.default.removeItem(at: workDir) }
         workDir = nil
         startDate = nil
+        isPaused = false
+        pauseStartedAt = nil
+        pausedTotal = 0
+        category = nil
     }
 
     static func defaultTitle(for date: Date) -> String {
@@ -236,13 +305,54 @@ enum MeetingProcessor {
     }
 
     static func summarize(_ meeting: Meeting) async throws {
+        let context = ModelStore.shared.mainContext
+        let folders = (try? context.fetch(FetchDescriptor<Folder>())) ?? []
         let result = try await Summarizer.summarize(transcript: meeting.transcriptForAI,
                                                     attendees: meeting.attendees,
-                                                    outputLanguage: AppSettings.summaryLanguage)
+                                                    outputLanguage: AppSettings.summaryLanguage,
+                                                    recordedAt: meeting.createdAt,
+                                                    folderNames: folders.map(\.name))
         meeting.summary = result.summary
         meeting.keyPoints = result.keyPoints
-        meeting.actionItems = result.actionItems.map { ActionItem(task: $0.task, owner: $0.owner, due: $0.due) }
         if meeting.autoTitle, !result.title.isEmpty { meeting.title = result.title }
+
+        // Tâches + échéances précises. Les rappels déjà créés sont conservés.
+        let kept = meeting.actionItems.filter { $0.hasReminder || $0.done }
+        let generated = result.actionItems.map {
+            ActionItem(task: $0.task, owner: $0.owner, due: $0.due,
+                       dueDate: Summarizer.parseDue(iso: $0.dueISO, spoken: $0.due, task: $0.task))
+        }.filter { new in !kept.contains { $0.task.caseInsensitiveCompare(new.task) == .orderedSame } }
+        meeting.actionItems = kept + generated
+
+        // Classement automatique : catégorie, tags, dossier.
+        if AppSettings.autoOrganize {
+            if meeting.autoCategory, let category = NoteCategory.from(aiLabel: result.category) {
+                meeting.category = category
+            }
+            meeting.tags = meeting.tags + result.tags.prefix(5)
+            if meeting.folderID.isEmpty, !result.folder.isEmpty,
+               let folder = folders.first(where: { $0.name.caseInsensitiveCompare(result.folder.trimmingCharacters(in: .whitespaces)) == .orderedSame }) {
+                meeting.folderID = folder.id.uuidString
+            }
+        }
+
+        // Rappels intelligents : uniquement pour les tâches datées.
+        if AppSettings.autoReminders {
+            await addReminders(for: meeting)
+        }
+    }
+
+    /// Crée un rappel Apple pour chaque tâche datée qui n'en a pas encore.
+    static func addReminders(for meeting: Meeting) async {
+        var items = meeting.actionItems
+        var changed = false
+        for index in items.indices where items[index].dueDate != nil && !items[index].hasReminder && !items[index].done {
+            if let id = try? await RemindersService.shared.add(items[index], noteTitle: meeting.title) {
+                items[index].reminderID = id
+                changed = true
+            }
+        }
+        if changed { meeting.actionItems = items }
     }
 
     /// Écrit l'audio stocké d'une réunion dans des fichiers temporaires (pour la retranscrire).

@@ -59,6 +59,7 @@ targets:
         NSMicrophoneUsageDescription: "Résumo enregistre tes réunions et tes dictées. L'audio reste sur tes appareils et ton iCloud privé."
         NSSpeechRecognitionUsageDescription: "La transcription se fait sur l'iPhone, sans envoyer l'audio à un serveur."
         NSCalendarsFullAccessUsageDescription: "Résumo lit ton calendrier pour te rappeler d'enregistrer au début d'une réunion et reprendre son titre et ses participants."
+        NSRemindersFullAccessUsageDescription: "Résumo crée des rappels pour les tâches datées détectées dans tes enregistrements (« envoyer le devis vendredi »)."
         NSSupportsLiveActivities: true
         UIBackgroundModes: [audio, remote-notification]
         UILaunchScreen: {}
@@ -126,6 +127,7 @@ targets:
         NSMicrophoneUsageDescription: "Résumo enregistre tes réunions et tes dictées. L'audio reste sur tes appareils et ton iCloud privé."
         NSSpeechRecognitionUsageDescription: "La transcription se fait sur le Mac, sans envoyer l'audio à un serveur."
         NSCalendarsFullAccessUsageDescription: "Résumo lit ton calendrier pour te rappeler d'enregistrer au début d'une réunion et reprendre son titre et ses participants."
+        NSRemindersFullAccessUsageDescription: "Résumo crée des rappels pour les tâches datées détectées dans tes enregistrements (« envoyer le devis vendredi »)."
     entitlements:
       path: Mac/ResumoMac.entitlements
       properties:

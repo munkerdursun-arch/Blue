@@ -44,6 +44,12 @@ enum Summarizer {
         var keyPoints: [String]
         @Guide(description: "Les tâches concrètes à faire après la réunion. Liste vide s'il n'y en a pas.")
         var actionItems: [GeneratedAction]
+        @Guide(description: "Type de l'enregistrement, un seul mot parmi : Réunion, Appel, Note, Idée, Cours, Entretien, Journal")
+        var category: String
+        @Guide(description: "2 à 5 mots-clés courts en minuscules décrivant les sujets (ex. budget, recrutement)")
+        var tags: [String]
+        @Guide(description: "Nom exact d'un dossier de la liste fournie qui convient à cet enregistrement, ou une chaîne vide si aucun ne convient")
+        var folder: String
     }
 
     @Generable
@@ -52,8 +58,10 @@ enum Summarizer {
         var task: String
         @Guide(description: "La personne responsable si elle est nommée, sinon une chaîne vide")
         var owner: String
-        @Guide(description: "L'échéance si elle est mentionnée, sinon une chaîne vide")
+        @Guide(description: "L'échéance telle qu'elle est dite (ex. « jeudi », « avant la fin du mois »), sinon une chaîne vide")
         var due: String
+        @Guide(description: "L'échéance au format AAAA-MM-JJ ou AAAA-MM-JJTHH:MM, calculée à partir de la date de l'enregistrement. Chaîne vide si aucune échéance.")
+        var dueISO: String
     }
 
     // MARK: - Résumé de réunion
@@ -61,7 +69,8 @@ enum Summarizer {
     private static let directLimit = 6_000   // caractères envoyés en une fois
     private static let chunkSize = 4_500     // taille d'un morceau pour les longues réunions
 
-    static func summarize(transcript: String, attendees: String, outputLanguage: MeetingLanguage) async throws -> GeneratedSummary {
+    static func summarize(transcript: String, attendees: String, outputLanguage: MeetingLanguage,
+                          recordedAt: Date = Date(), folderNames: [String] = []) async throws -> GeneratedSummary {
         if let reason = unavailableReason { throw ResumoError.aiUnavailable(reason) }
         let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw ResumoError.nothingToSummarize }
@@ -71,22 +80,32 @@ enum Summarizer {
             material = try await condense(material, language: outputLanguage)
         }
         do {
-            return try await structuredSummary(of: material, attendees: attendees, language: outputLanguage)
+            return try await structuredSummary(of: material, attendees: attendees, language: outputLanguage,
+                                               recordedAt: recordedAt, folderNames: folderNames)
         } catch {
             // Si le contexte déborde malgré tout, on condense encore une fois.
             let shorter = try await condense(material, language: outputLanguage, chunk: 2_500)
-            return try await structuredSummary(of: shorter, attendees: attendees, language: outputLanguage)
+            return try await structuredSummary(of: shorter, attendees: attendees, language: outputLanguage,
+                                               recordedAt: recordedAt, folderNames: folderNames)
         }
     }
 
-    private static func structuredSummary(of material: String, attendees: String, language: MeetingLanguage) async throws -> GeneratedSummary {
+    private static func structuredSummary(of material: String, attendees: String, language: MeetingLanguage,
+                                          recordedAt: Date, folderNames: [String]) async throws -> GeneratedSummary {
         let session = LanguageModelSession(instructions: """
-            Tu es un assistant qui rédige des comptes rendus de réunion fidèles et concis.
+            Tu es un assistant qui résume des enregistrements vocaux (réunions, notes, idées, cours) de façon fidèle et concise.
             N'invente rien : utilise uniquement ce qui figure dans le texte fourni.
             Rédige toute ta réponse en \(language.promptName).
             """)
         let participants = attendees.isEmpty ? "" : "Participants prévus : \(attendees)\n"
-        let prompt = "\(participants)Voici la réunion (transcription ou notes) :\n\n\(material)"
+        let folders = folderNames.isEmpty ? "Dossiers existants : aucun\n" : "Dossiers existants : \(folderNames.joined(separator: ", "))\n"
+        let prompt = """
+            Date de l'enregistrement : \(dateContext(recordedAt))
+            \(participants)\(folders)
+            Voici l'enregistrement (transcription ou notes) :
+
+            \(material)
+            """
         let response = try await session.respond(to: prompt, generating: GeneratedSummary.self,
                                                  options: GenerationOptions(temperature: 0.3))
         return response.content
@@ -135,6 +154,94 @@ enum Summarizer {
         }
         if !current.isEmpty { result.append(current) }
         return result
+    }
+
+    /// « mardi 8 décembre 2026, 14:30 (2026-12-08) » : sert à calculer les échéances.
+    static func dateContext(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR")
+        f.dateFormat = "EEEE d MMMM yyyy, HH:mm"
+        let iso = DateFormatter()
+        iso.locale = Locale(identifier: "en_US_POSIX")
+        iso.dateFormat = "yyyy-MM-dd"
+        return "\(f.string(from: date)) (\(iso.string(from: date)))"
+    }
+
+    /// Convertit l'échéance proposée par l'IA en date. Si l'IA n'a rien donné, on tente
+    /// une détection de date dans le texte dit (« demain à 10 h »).
+    static func parseDue(iso: String, spoken: String, task: String) -> Date? {
+        let trimmed = iso.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            for pattern in ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm", "yyyy-MM-dd"] {
+                f.dateFormat = pattern
+                if let date = f.date(from: String(trimmed.prefix(pattern.count - (pattern.contains("'") ? 2 : 0)))) {
+                    // Date sans heure : rappel à 9 h.
+                    if pattern == "yyyy-MM-dd" {
+                        return Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: date)
+                    }
+                    return date
+                }
+            }
+        }
+        let text = [spoken, task].filter { !$0.isEmpty }.joined(separator: " ")
+        guard !text.isEmpty, let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue) else { return nil }
+        let match = detector.firstMatch(in: text, options: [], range: NSRange(text.startIndex..., in: text))
+        return match?.date
+    }
+
+    // MARK: - Formats (« Transformer en… »)
+
+    static func format(_ format: NoteFormat, snapshot: MeetingSnapshot, customPrompt: String = "",
+                       language: MeetingLanguage) async throws -> String {
+        if let reason = unavailableReason { throw ResumoError.aiUnavailable(reason) }
+        let transcript = snapshot.segments.map { "\($0.speaker) : \($0.text)" }.joined(separator: "\n")
+        guard !transcript.isEmpty || !snapshot.summary.isEmpty else { throw ResumoError.nothingToSummarize }
+
+        // Matériau : la transcription si elle tient, sinon résumé + points clés + notes condensées.
+        var material = transcript
+        if material.count > directLimit {
+            let points = snapshot.keyPoints.map { "- \($0)" }.joined(separator: "\n")
+            let condensed = try await condense(transcript, language: language)
+            material = "Résumé : \(snapshot.summary)\nPoints clés :\n\(points)\nNotes détaillées :\n\(condensed)"
+            if material.count > directLimit { material = String(material.prefix(directLimit)) }
+        }
+
+        let instruction = format == .custom ? customPrompt : format.instruction
+        let session = LanguageModelSession(instructions: """
+            Tu transformes un enregistrement vocal en document écrit.
+            \(instruction)
+            N'invente aucune information absente du texte. Rédige en \(language.promptName).
+            Réponds uniquement avec le document, en Markdown simple.
+            """)
+        let prompt = "Titre : \(snapshot.title)\nParticipants : \(snapshot.attendees.isEmpty ? "non précisés" : snapshot.attendees)\n\n\(material)"
+        return try await session.respond(to: prompt, options: GenerationOptions(temperature: 0.5)).content
+    }
+
+    // MARK: - Assistant
+
+    /// Répond à une question à partir d'extraits de notes (déjà sélectionnés).
+    static func answer(question: String, context: String, history: [(question: String, answer: String)],
+                       language: MeetingLanguage) async throws -> String {
+        if let reason = unavailableReason { throw ResumoError.aiUnavailable(reason) }
+        let session = LanguageModelSession(instructions: """
+            Tu es l'assistant de l'utilisateur pour ses notes vocales.
+            Réponds uniquement à partir des notes fournies. Si la réponse n'y est pas, dis-le simplement.
+            Cite le titre des notes utilisées entre guillemets. Sois concis et précis.
+            Réponds en \(language.promptName).
+            """)
+        let previous = history.suffix(2).map { "Question : \($0.question)\nRéponse : \($0.answer.prefix(400))" }
+            .joined(separator: "\n\n")
+        let prompt = """
+            Date du jour : \(dateContext(Date()))
+            Notes disponibles :
+            \(context)
+
+            \(previous.isEmpty ? "" : "Échanges précédents :\n\(previous)\n")
+            Question : \(question)
+            """
+        return try await session.respond(to: prompt, options: GenerationOptions(temperature: 0.3)).content
     }
 
     // MARK: - Autres usages

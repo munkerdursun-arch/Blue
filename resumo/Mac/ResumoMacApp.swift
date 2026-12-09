@@ -14,7 +14,7 @@ struct ResumoMacApp: App {
         .modelContainer(ModelStore.shared)
         .commands {
             CommandGroup(after: .newItem) {
-                Button("Enregistrer une réunion") { Task { await RecordingController.shared.start() } }
+                Button("Nouvel enregistrement") { Task { await RecordingController.shared.start() } }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                 Button("Arrêter l'enregistrement") { Task { await RecordingController.shared.stop() } }
                     .keyboardShortcut(".", modifiers: [.command])
@@ -87,66 +87,60 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
 
 // MARK: - Fenêtre principale
 
+/// Entrées de la barre latérale.
+enum MacSection: Hashable {
+    case library, route(LibraryRoute), tasks, assistant, stats
+}
+
 struct MacRootView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
+    @Query(sort: [SortDescriptor(\Folder.sortIndex), SortDescriptor(\Folder.createdAt)]) private var folders: [Folder]
     @State private var recorder = RecordingController.shared
-    @State private var selection: Meeting?
-    @State private var search = ""
+    @State private var section: MacSection? = .library
+    @State private var path = NavigationPath()
     @State private var showImporter = false
     @State private var importing = false
+    @State private var creatingFolder = false
+    @State private var editingFolder: Folder?
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $selection) {
-                if importing { HStack { ProgressView().controlSize(.small); Text("Import…") } }
-                ForEach(MeetingSearch.filter(meetings, query: search)) { meeting in
-                    MeetingRow(meeting: meeting).tag(meeting)
-                        .contextMenu {
-                            Button("Supprimer", role: .destructive) {
-                                if selection == meeting { selection = nil }
-                                context.delete(meeting)
-                                try? context.save()
-                            }
-                        }
-                }
-            }
-            .searchable(text: $search, prompt: "Rechercher")
-            .navigationSplitViewColumnWidth(min: 260, ideal: 300)
-            .overlay {
-                if meetings.isEmpty {
-                    ContentUnavailableView("Aucune réunion", systemImage: "waveform",
-                                           description: Text("⇧⌘R pour enregistrer, ⌃⌥D pour dicter n'importe où."))
-                }
-            }
-            .toolbar {
-                ToolbarItem {
-                    Button { showImporter = true } label: { Label("Importer", systemImage: "square.and.arrow.down") }
-                }
-            }
+            sidebar
+                .navigationSplitViewColumnWidth(min: 220, ideal: 250)
         } detail: {
             if recorder.isBusy {
                 RecordingView()
-            } else if let selection {
-                MeetingDetailView(meeting: selection)
-                    .id(selection.id)
             } else {
-                ContentUnavailableView("Choisis une réunion", systemImage: "text.bubble")
+                NavigationStack(path: $path) {
+                    detailRoot
+                }
+                .id(section)
             }
         }
+        .tint(Theme.accent)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button { showImporter = true } label: {
+                    if importing { ProgressView().controlSize(.small) } else { Label("Importer", systemImage: "square.and.arrow.down") }
+                }
+                .disabled(importing || recorder.isBusy)
                 if recorder.isRecording {
-                    Button { Task { await recorder.stop() } } label: { Label("Arrêter", systemImage: "stop.circle.fill") }
+                    Button { Task { await recorder.stop() } } label: { Label("Terminer", systemImage: "stop.circle.fill") }
                         .tint(.red)
                 } else {
                     Button { Task { await recorder.start() } } label: { Label("Enregistrer", systemImage: "record.circle") }
+                        .buttonStyle(.borderedProminent)
                         .disabled(recorder.isBusy)
                 }
             }
         }
         .onChange(of: recorder.isBusy) { _, busy in
-            if !busy, let id = recorder.lastMeetingID { selection = meetings.first { $0.id == id } }
+            if !busy, let id = recorder.lastMeetingID, let meeting = meetings.first(where: { $0.id == id }) {
+                section = .library
+                path = NavigationPath()
+                DispatchQueue.main.async { path.append(meeting) }
+            }
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio, .movie, .mpeg4Audio]) { result in
             guard case .success(let url) = result else { return }
@@ -156,7 +150,83 @@ struct MacRootView: View {
                 importing = false
             }
         }
-        .frame(minWidth: 820, minHeight: 520)
+        .sheet(isPresented: $creatingFolder) { FolderEditor(folder: nil) }
+        .sheet(item: $editingFolder) { FolderEditor(folder: $0) }
+        .frame(minWidth: 900, minHeight: 580)
+    }
+
+    // MARK: - Barre latérale
+
+    private var sidebar: some View {
+        List(selection: $section) {
+            Section {
+                row("Bibliothèque", "books.vertical.fill", .indigo, count: meetings.count).tag(MacSection.library)
+                row("Tâches", "checklist", .green, count: meetings.reduce(0) { $0 + $1.openTaskCount }).tag(MacSection.tasks)
+                row("Assistant", "sparkles", .purple).tag(MacSection.assistant)
+                row("Statistiques", "chart.bar.fill", .orange).tag(MacSection.stats)
+            }
+            Section("Collections") {
+                ForEach([SmartCollection.favorites, .withOpenTasks, .unfiled] + NoteCategory.allCases.map { SmartCollection.category($0) }) { collection in
+                    let count = meetings.filter(collection.contains).count
+                    if count > 0 || collection == .favorites || collection == .category(.meeting) {
+                        row(collection.title, collection.symbol, Theme.color(collection.colorName), count: count)
+                            .tag(MacSection.route(.smart(collection)))
+                    }
+                }
+            }
+            Section {
+                ForEach(folders) { folder in
+                    row(folder.name, folder.symbol, Theme.color(folder.colorName),
+                        count: meetings.filter { $0.folderID == folder.id.uuidString }.count)
+                        .tag(MacSection.route(.folder(folder.id)))
+                        .contextMenu {
+                            Button("Modifier…") { editingFolder = folder }
+                            Button("Supprimer le dossier", role: .destructive) { delete(folder) }
+                        }
+                }
+                Button { creatingFolder = true } label: { Label("Nouveau dossier", systemImage: "plus") }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Theme.accent)
+            } header: {
+                Text("Dossiers")
+            }
+            let tags = TagStats.top(meetings, limit: 15)
+            if !tags.isEmpty {
+                Section("Tags") {
+                    ForEach(tags, id: \.tag) { item in
+                        row("#\(item.tag)", "number", .secondary, count: item.count).tag(MacSection.route(.tag(item.tag)))
+                    }
+                }
+            }
+        }
+        .listStyle(.sidebar)
+    }
+
+    private func row(_ title: String, _ symbol: String, _ color: Color, count: Int? = nil) -> some View {
+        HStack {
+            Label { Text(title).lineLimit(1) } icon: { Image(systemName: symbol).foregroundStyle(color) }
+            Spacer()
+            if let count, count > 0 { Text("\(count)").font(.caption).foregroundStyle(.secondary).monospacedDigit() }
+        }
+    }
+
+    @ViewBuilder private var detailRoot: some View {
+        switch section ?? .library {
+        case .library: LibraryView()
+        case .route(let route):
+            NoteListView(route: route)
+                .navigationDestination(for: Meeting.self) { NoteDetailView(meeting: $0) }
+        case .tasks: TasksView()
+        case .assistant: AssistantView()
+        case .stats: StatsView()
+        }
+    }
+
+    private func delete(_ folder: Folder) {
+        for note in meetings where note.folderID == folder.id.uuidString { note.folderID = "" }
+        if section == .route(.folder(folder.id)) { section = .library }
+        context.delete(folder)
+        try? context.save()
     }
 }
 

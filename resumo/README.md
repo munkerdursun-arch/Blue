@@ -5,12 +5,45 @@ Résumo enregistre tes réunions, les transcrit, les résume et en extrait les t
 tierce. Les données sont synchronisées par ton **iCloud privé**, et un **site web
 privé en lecture seule** permet de les consulter depuis n'importe quel navigateur.
 
-Résumo remplace « Voice Memo: Voicely ». Il garde ce que l'on apprécie dans ce type
-d'appli (transcription, résumé, tâches) et corrige ses limites.
+Résumo remplace « Voicely: AI Voice Notes ». Son interface s'en inspire (onglets,
+bibliothèque à cartes, barre « Enregistrer | Importer ») avec sa propre identité, et
+il ajoute ce qui manque : Mac, son des visios, rappels, assistant, tout sur l'appareil.
+
+## L'interface (version 2, inspirée de Voicely)
+
+| Onglet | Contenu |
+|---|---|
+| **Bibliothèque** | Recherche, prochaines réunions du calendrier, collections intelligentes (Toutes, Réunions, Favoris, Avec tâches), **dossiers** (couleur + icône), **tags**, notes récentes en cartes. Barre flottante **● Enregistrer \| Importer**. |
+| **Tâches** | Toutes les tâches de toutes les notes : En retard, Aujourd'hui, À venir, Sans date, Terminées. Cocher une tâche coche aussi le rappel Apple. |
+| **Assistant** | Questions sur toutes tes notes (« Qu'a-t-on décidé sur le budget ? »), avec les notes sources cliquables. Aussi disponible sur une seule note. |
+| **Stats** | Notes, durée, mots, tâches faites, série de jours, minutes par jour (14 jours), catégories, tags. |
+| **Réglages** | Langues, transcription, organisation automatique, rappels intelligents, dictée. |
+
+Sur Mac, les mêmes écrans sont dans une barre latérale (collections, dossiers, tags,
+Tâches, Assistant, Statistiques).
+
+**Fiche d'une note :** catégorie, dossier, tags, favori, titre modifiable, puis 4 onglets :
+- **Résumé** : résumé, points clés, tâches (échéance, cloche = rappel Apple, ajout et
+  modification à la main), **moments marqués** pendant l'enregistrement (toucher = lecture).
+- **Transcription** : intervenants renommables, toucher une phrase = lecture.
+- **Formats** : compte rendu, liste de tâches, e-mail, article, post LinkedIn, fiche de
+  révision, journal, citations clés, questions-réponses, ou **consigne personnalisée**.
+  Le résultat est gardé dans la note (copier, partager, régénérer).
+- **Traduction** : sur l'appareil.
+
+**Écran d'enregistrement :** chrono, onde sonore, transcription en direct, **Pause**,
+**Marquer** un moment important, choix rapide de la catégorie.
+
+**Organisation automatique :** après chaque enregistrement, l'IA choisit la catégorie
+(réunion, appel, mémo, idée, cours, entretien, journal), propose des tags et range la note
+dans un de **tes** dossiers si l'un correspond (elle n'en crée pas).
+
+**Rappels intelligents :** une tâche avec une date (« envoyer le devis vendredi ») devient
+un rappel dans l'app Rappels d'Apple, avec une alerte. Une date sans heure donne 9 h.
 
 ## Ce qui change par rapport à Voicely
 
-| | Voicely (fiche App Store, avril 2026) | Résumo |
+| | Voicely (fiche App Store consultée en avril 2026, voir la note) | Résumo |
 |---|---|---|
 | Plateformes | iPhone seulement | iPhone **et Mac**, synchronisés par iCloud |
 | Prix | 2,99 $/semaine ou 39,99 $/an | Aucun abonnement (seul ton compte développeur est payant) |
@@ -20,9 +53,14 @@ d'appli (transcription, résumé, tâches) et corrige ses limites.
 | Intervenants | Étiquettes d'intervenants | Mac : « Moi » / « Participants » séparés par la source audio ; renommage |
 | Langues | Anglais + 16 autres | Français, turc, anglais et **mélange de langues** (Whisper) |
 | Traduction | — | Traduction sur l'appareil (Apple) |
-| Après la réunion | Résumé, tâches, export | En plus : **e-mail de compte rendu**, tâches cochables |
+| Après la réunion | Résumé, tâches, export | Idem, plus **rappels Apple** pour les tâches datées et **assistant** sur toutes les notes |
+| Organisation | Dossiers, tags (d'après tes captures) | Dossiers, tags, catégories **remplis automatiquement** par l'IA |
 | Consultation web | — | Site privé (Cloudflare Access + connexion iCloud) |
 
+> **Attention :** la colonne Voicely a été remplie d'après la fiche de « Voice Memo:
+> Voicely », consultée avant que tu précises l'appli exacte (« Voicely: AI Voice Notes »).
+> Je ne peux pas confirmer que ces informations (prix, plateformes) valent pour celle-ci.
+>
 > **Limite de cette comparaison :** il y a trop peu d'avis publics sur les applis
 > « Voicely » (un seul avis visible) pour une analyse fiable des critiques. Les
 > améliorations ciblent les défauts courants des applis de ce type et les fonctions
@@ -69,15 +107,16 @@ resumo/
 ├── setup-mac.sh          Installation automatique sur le Mac
 ├── SharedKit/            Code commun à l'appli et aux widgets (intents, Live Activity)
 ├── Shared/               Code commun iPhone + Mac
-│   ├── Models/           Réunion (SwiftData + iCloud), réglages
+│   ├── Models/           Note et dossier (SwiftData + iCloud), réglages
 │   ├── Audio/            Capture du micro, conversion audio
 │   ├── Transcription/    Moteur Apple (en direct, fichier) et Whisper
-│   ├── AI/               Résumés, e-mail, nettoyage de dictée (Foundation Models)
+│   ├── AI/               Résumés, classement, formats, assistant, dictée (Foundation Models)
 │   ├── Session/          Enregistrement, traitement, dictée
-│   ├── Services/         Calendrier, notifications
+│   ├── Services/         Calendrier, rappels, notifications
+│   ├── Theme/            Couleurs et composants (cartes, puces, badges)
 │   ├── Export/           PDF, Markdown, texte
 │   ├── Intents/          Phrases Siri
-│   └── UI/               Écrans communs
+│   └── UI/               Écrans communs (Library/, fiche, tâches, assistant, stats…)
 ├── iOS/                  Appli iPhone
 ├── Widgets/              Live Activity, Centre de contrôle, widget
 ├── Mac/                  Appli Mac : son système, détection des visios, raccourci, collage
@@ -105,6 +144,7 @@ pour les 3 cibles, puis lancer sur l'iPhone et sur le Mac.
 |---|---|
 | Micro | Enregistrer |
 | Calendrier | Rappels et titre automatique des réunions |
+| Rappels | Rappels intelligents pour les tâches datées |
 | Notifications | Rappels, « Visio détectée » |
 | Mac : Enregistrement de l'écran et de l'audio système | Capturer la voix des participants d'une visio. **Seul l'audio est exploité.** |
 | Mac : Accessibilité | Coller la dictée dans l'appli au premier plan (sinon elle est seulement copiée) |
@@ -160,13 +200,36 @@ Vérifie ensuite, dans une fenêtre de navigation privée, que la page demande b
 **Installer comme appli :** dans Safari, Partager › « Sur l'écran d'accueil » (iPhone)
 ou Fichier › « Ajouter au Dock » (Mac).
 
+### Mettre à jour une installation existante
+
+Si le Mac a un commit local qui n'a pas pu être envoyé (par exemple le changement
+d'identifiant `com.munker.resumo`), récupère d'abord la nouvelle version :
+
+```bash
+cd Blue
+git fetch origin claude/eloquent-hopper-kxlg5s
+git reset --hard origin/claude/eloquent-hopper-kxlg5s   # efface les changements locaux
+cd resumo && bash setup-mac.sh
+```
+
+`setup-mac.sh` redemande l'identifiant de l'appli (réponds `com.munker.resumo`).
+**Signature :** iCloud (CloudKit) et les notifications push exigent le programme
+développeur payant. Une fois inscrit, choisis ton équipe payante dans *Signing &
+Capabilities* pour les 3 cibles ; son Team ID peut différer de celui de l'équipe
+personnelle.
+
 ## Limites connues
 
 - **Code non compilé ici.** Il a été écrit dans un environnement Linux, sans Xcode. Il
   vise les API d'iOS/macOS 26 (SpeechAnalyzer, Foundation Models) : attends-toi à
   quelques erreurs de compilation à corriger au premier lancement. Envoie-moi les
-  messages rouges de Xcode. Le site web, lui, a été testé dans un navigateur avec des
-  données simulées.
+  messages rouges de Xcode. La version 2 (nouvelle interface) n'a pas non plus été
+  compilée. Le site web a été testé dans un navigateur avec des données simulées avant
+  l'ajout des catégories et des tags ; cet ajout n'a pas été retesté.
+- **Organisation automatique :** catégorie, tags et dates sont proposés par le modèle
+  d'Apple sur l'appareil ; ils peuvent être faux. Tout est modifiable dans la fiche.
+- **Assistant :** il lit au plus 5 notes (environ 5 000 caractères) par question, choisies
+  par mots-clés. Une question formulée sans les mots de la note peut ne rien trouver.
 - **Turc :** le moteur Apple sur l'appareil n'est **pas confirmé** pour le turc. L'appli
   vérifie au démarrage (Réglages › Transcription) et passe à Whisper si besoin. Dans ce
   cas, il n'y a pas de texte en direct : la transcription arrive à la fin.
@@ -189,6 +252,5 @@ ou Fichier › « Ajouter au Dock » (Mac).
 ## Prochaines étapes possibles
 
 - Reconnaissance des voix (diarisation) sur l'appareil.
-- Questions sur une réunion (« Qu'a-t-on décidé pour le budget ? »).
 - Modèles de résumé (entretien, cours, réunion client).
 - Mot-clé personnalisé (vocabulaire métier, noms propres).

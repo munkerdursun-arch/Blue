@@ -14,6 +14,14 @@ enum LiveActivityManager {
                                          content: .init(state: state, staleDate: nil))
     }
 
+    /// Pause / reprise : le chrono repart du temps déjà enregistré.
+    static func update(elapsed: TimeInterval, paused: Bool) {
+        guard let activity else { return }
+        let state = RecordingActivityAttributes.ContentState(startDate: Date().addingTimeInterval(-elapsed),
+                                                             isProcessing: false, isPaused: paused)
+        Task { await activity.update(.init(state: state, staleDate: nil)) }
+    }
+
     static func setProcessing() {
         guard let activity else { return }
         let state = RecordingActivityAttributes.ContentState(startDate: activity.content.state.startDate, isProcessing: true)

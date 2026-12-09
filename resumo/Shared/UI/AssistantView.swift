@@ -1,0 +1,234 @@
+import SwiftData
+import SwiftUI
+
+/// Sélection des notes pertinentes pour une question (sur l'appareil, sans index externe).
+enum AssistantEngine {
+    static let contextBudget = 5_000
+
+    /// Mots significatifs d'une question (accents et casse ignorés, mots courts exclus).
+    static func keywords(_ text: String) -> [String] {
+        let stop: Set<String> = ["avec", "dans", "pour", "quoi", "quel", "quelle", "quels", "quelles", "est", "les", "des",
+                                 "une", "que", "qui", "the", "and", "what", "when", "who", "ile", "bir", "için", "nedir",
+                                 "mes", "mon", "mais", "sur", "ont", "été", "fait", "dit"]
+        return text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { $0.count > 2 && !stop.contains($0) }
+    }
+
+    /// Score de pertinence : titre et tags comptent plus que la transcription ; bonus aux notes récentes.
+    static func score(_ note: Meeting, words: [String]) -> Double {
+        func fold(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil) }
+        let title = fold(note.title), tags = fold(note.tags.joined(separator: " "))
+        let summary = fold(note.summary + " " + note.keyPoints.joined(separator: " "))
+        let body = fold(note.transcriptText)
+        var score = 0.0
+        for w in words {
+            if title.contains(w) { score += 5 }
+            if tags.contains(w) { score += 4 }
+            if summary.contains(w) { score += 3 }
+            if body.contains(w) { score += 1 }
+        }
+        let ageDays = Date().timeIntervalSince(note.createdAt) / 86_400
+        return score + max(0, 1 - ageDays / 60)
+    }
+
+    /// Les 5 notes les plus pertinentes et le texte de contexte (≈ 5 000 caractères).
+    static func context(for question: String, in notes: [Meeting]) -> (notes: [Meeting], text: String) {
+        let words = keywords(question)
+        let ranked: [Meeting]
+        if words.isEmpty {
+            ranked = Array(notes.prefix(5))
+        } else {
+            ranked = notes.map { ($0, score($0, words: words)) }
+                .filter { $0.1 >= 1 }
+                .sorted { $0.1 > $1.1 }
+                .prefix(5).map(\.0)
+        }
+        let perNote = contextBudget / max(ranked.count, 1)
+        let text = ranked.map { note -> String in
+            var block = "« \(note.title) » (\(note.createdAt.formatted(date: .abbreviated, time: .shortened)))\n"
+            if !note.summary.isEmpty { block += "Résumé : \(note.summary)\n" }
+            let tasks = note.actionItems.filter { !$0.done }.map(\.task)
+            if !tasks.isEmpty { block += "Tâches : \(tasks.joined(separator: " ; "))\n" }
+            let remaining = perNote - block.count
+            if remaining > 200 { block += "Extrait : \(excerpt(of: note.transcriptText, words: words, length: remaining))" }
+            return String(block.prefix(perNote))
+        }.joined(separator: "\n---\n")
+        return (ranked, text)
+    }
+
+    /// Passage de la transcription centré sur le premier mot-clé trouvé.
+    static func excerpt(of text: String, words: [String], length: Int) -> String {
+        guard text.count > length else { return text }
+        let folded = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+        if let w = words.first(where: { folded.contains($0) }), let r = folded.range(of: w) {
+            let offset = folded.distance(from: folded.startIndex, to: r.lowerBound)
+            let start = max(0, min(offset - length / 3, text.count - length))
+            let s = text.index(text.startIndex, offsetBy: start)
+            return String(text[s...].prefix(length))
+        }
+        return String(text.prefix(length))
+    }
+}
+
+/// Assistant : pose des questions sur toutes tes notes (ou une seule).
+struct AssistantView: View {
+    var scope: Meeting? = nil
+    @Query(sort: \Meeting.createdAt, order: .reverse) private var allNotes: [Meeting]
+    @Environment(\.dismiss) private var dismiss
+
+    struct Exchange: Identifiable {
+        let id = UUID()
+        let question: String
+        var answer: String = ""
+        var sources: [Meeting] = []
+        var failed = false
+    }
+
+    @State private var exchanges: [Exchange] = []
+    @State private var input = ""
+    @State private var thinking = false
+    @FocusState private var focused: Bool
+
+    private var suggestions: [String] {
+        scope == nil
+            ? ["Quelles sont mes tâches de la semaine ?", "Résume mes réunions récentes", "Qu'a-t-on décidé sur le budget ?", "Quelles idées ai-je notées ?"]
+            : ["Quelles décisions ont été prises ?", "Qui doit faire quoi ?", "Quels sont les points en suspens ?", "Résume en 3 phrases"]
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if exchanges.isEmpty { intro }
+                        ForEach(exchanges) { exchange in bubble(exchange).id(exchange.id) }
+                        if thinking {
+                            HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Je cherche dans tes notes…").foregroundStyle(.secondary) }
+                                .id("thinking")
+                        }
+                    }
+                    .padding()
+                    .frame(maxWidth: 760, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                }
+                .onChange(of: exchanges.count) {
+                    guard let last = exchanges.last?.id else { return }
+                    withAnimation { proxy.scrollTo(last, anchor: .bottom) }
+                }
+            }
+            inputBar
+        }
+        .themedBackground()
+        .navigationTitle(scope == nil ? "Assistant" : "Demander à la note")
+        .toolbar {
+            if scope != nil { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
+            if !exchanges.isEmpty {
+                ToolbarItem { Button { exchanges = [] } label: { Label("Nouvelle conversation", systemImage: "square.and.pencil") } }
+            }
+        }
+        .navigationDestination(for: Meeting.self) { NoteDetailView(meeting: $0) }
+    }
+
+    private var intro: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            IconBadge(symbol: "sparkles", size: 48)
+            Text(scope == nil ? "Demande n'importe quoi sur tes notes" : "Pose une question sur « \(scope!.title) »")
+                .font(.title3.weight(.bold))
+            Text("Les réponses sont générées sur l'appareil par Apple Intelligence, à partir de tes enregistrements uniquement.")
+                .font(.callout).foregroundStyle(.secondary)
+            if let reason = Summarizer.unavailableReason { Banner(text: reason, systemImage: "exclamationmark.triangle") }
+            FlowLayout(spacing: 8) {
+                ForEach(suggestions, id: \.self) { s in
+                    Button { ask(s) } label: { Chip(text: s, symbol: "sparkle") }.buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.top, 20)
+    }
+
+    private func bubble(_ exchange: Exchange) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Spacer(minLength: 40)
+                Text(exchange.question)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .foregroundStyle(.white)
+                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+            if !exchange.answer.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(LocalizedStringKey(exchange.answer)).textSelection(.enabled)
+                        .foregroundStyle(exchange.failed ? .orange : .primary)
+                    if !exchange.sources.isEmpty {
+                        Text("Sources").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        FlowLayout(spacing: 6) {
+                            ForEach(exchange.sources) { note in
+                                if scope == nil {
+                                    NavigationLink(value: note) { Chip(text: note.title, symbol: note.category.symbol, color: Theme.color(note.category.colorName)) }
+                                        .buttonStyle(.plain)
+                                } else {
+                                    Chip(text: note.title, symbol: note.category.symbol, color: Theme.color(note.category.colorName))
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card(padding: 14)
+            }
+        }
+    }
+
+    private var inputBar: some View {
+        HStack(spacing: 10) {
+            TextField("Pose ta question…", text: $input, axis: .vertical)
+                .lineLimit(1...4)
+                .textFieldStyle(.plain)
+                .focused($focused)
+                .onSubmit { ask(input) }
+            Button { ask(input) } label: {
+                Image(systemName: "arrow.up.circle.fill").font(.system(size: 30))
+                    .foregroundStyle(input.trimmingCharacters(in: .whitespaces).isEmpty ? Color.secondary : Theme.accent)
+            }
+            .buttonStyle(.plain)
+            .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty || thinking)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.cardBorder))
+        .padding(.horizontal).padding(.vertical, 8)
+        #if os(iOS)
+        .padding(.bottom, scope == nil ? 70 : 0)   // au-dessus de la barre « Enregistrer » sur iPhone
+        #endif
+    }
+
+    private func ask(_ raw: String) {
+        let question = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty, !thinking else { return }
+        input = ""
+        focused = false
+        let history = exchanges.filter { !$0.failed }.map { (question: $0.question, answer: $0.answer) }
+        exchanges.append(Exchange(question: question))
+        let index = exchanges.count - 1
+        let pool = scope.map { [$0] } ?? allNotes
+        let (sources, context) = AssistantEngine.context(for: question, in: pool)
+        thinking = true
+        Task {
+            defer { thinking = false }
+            guard !sources.isEmpty else {
+                exchanges[index].answer = "Je n'ai trouvé aucune note qui parle de ça. Essaie d'autres mots."
+                exchanges[index].failed = true
+                return
+            }
+            do {
+                exchanges[index].answer = try await Summarizer.answer(question: question, context: context,
+                                                                      history: history, language: AppSettings.summaryLanguage)
+                exchanges[index].sources = sources
+            } catch {
+                exchanges[index].answer = error.localizedDescription
+                exchanges[index].failed = true
+            }
+        }
+    }
+}

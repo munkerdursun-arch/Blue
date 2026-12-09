@@ -8,6 +8,7 @@ struct RecordingActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var startDate: Date
         var isProcessing: Bool
+        var isPaused: Bool = false
     }
 
     var title: String

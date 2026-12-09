@@ -5,6 +5,8 @@ import Foundation
 final class MicSource: AudioSource {
     let speaker: String
     var onBuffer: ((AVAudioPCMBuffer) -> Void)?
+    var onLevel: ((Float) -> Void)?
+    var isPaused = false
 
     private let engine = AVAudioEngine()
     private let converter = BufferConverter()
@@ -33,7 +35,12 @@ final class MicSource: AudioSource {
 
         input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { [weak self] buffer, _ in
             guard let self, let monoBuffer = try? self.converter.convert(buffer, to: mono) else { return }
+            if self.isPaused {
+                self.onLevel?(0)
+                return
+            }
             try? self.writer?.write(from: monoBuffer)
+            self.onLevel?(AudioLevel.of(monoBuffer))
             self.onBuffer?(monoBuffer)
         }
         engine.prepare()

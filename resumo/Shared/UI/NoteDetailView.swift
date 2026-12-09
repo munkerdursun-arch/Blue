@@ -1,0 +1,609 @@
+import SwiftData
+import SwiftUI
+import Translation
+
+/// Fiche d'une note : en-tête (catégorie, dossier, tags, favori), puis onglets
+/// Résumé · Transcription · Formats · Traduction, et lecteur audio flottant.
+struct NoteDetailView: View {
+    @Bindable var meeting: Meeting
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \Folder.sortIndex) private var folders: [Folder]
+
+    enum Tab: String, CaseIterable {
+        case summary = "Résumé", transcript = "Transcription", formats = "Formats", translation = "Traduction"
+    }
+    @State private var tab: Tab = .summary
+    @State private var player = AudioPlayer()
+    @State private var working: String?
+    @State private var errorText: String?
+    @State private var renamingSpeaker: String?
+    @State private var newSpeakerName = ""
+    @State private var confirmDelete = false
+    @State private var addingTag = false
+    @State private var newTag = ""
+    @State private var editingTask: ActionItem?
+    @State private var creatingTask = false
+    @State private var openFormat: NoteFormat?
+    @State private var askAssistant = false
+
+    @State private var translationTarget: MeetingLanguage = .french
+    @State private var translationConfig: TranslationSession.Configuration?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                statusBanners
+                tabPicker
+                switch tab {
+                case .summary: summaryTab
+                case .transcript: transcriptTab
+                case .formats: FormatsGrid(meeting: meeting) { openFormat = $0 }
+                case .translation: translationTab
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom, player.isReady ? 110 : 30)
+            .frame(maxWidth: 820, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .themedBackground()
+        .overlay(alignment: .bottom) { if player.isReady { playerBar } }
+        .navigationTitle("")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar { toolbarContent }
+        .task(id: meeting.id) { await player.load(meeting) }
+        .onDisappear { player.tearDown() }
+        .translationTask(translationConfig) { session in await translate(with: session) }
+        .sheet(item: $openFormat) { FormatResultView(meeting: meeting, format: $0) }
+        .sheet(item: $editingTask) { item in TaskEditor(meeting: meeting, item: item) }
+        .sheet(isPresented: $creatingTask) { TaskEditor(meeting: meeting, item: nil) }
+        .sheet(isPresented: $askAssistant) {
+            NavigationStack { AssistantView(scope: meeting) }
+                .presentationDetents([.large])
+        }
+        .alert("Renommer l'intervenant", isPresented: Binding(get: { renamingSpeaker != nil }, set: { if !$0 { renamingSpeaker = nil } })) {
+            TextField("Nom", text: $newSpeakerName)
+            Button("Renommer") {
+                if let old = renamingSpeaker { meeting.renameSpeaker(old, to: newSpeakerName); save() }
+                renamingSpeaker = nil
+            }
+            Button("Annuler", role: .cancel) { renamingSpeaker = nil }
+        }
+        .alert("Ajouter un tag", isPresented: $addingTag) {
+            TextField("ex. budget", text: $newTag)
+            Button("Ajouter") { meeting.tags = meeting.tags + [newTag]; newTag = ""; save() }
+            Button("Annuler", role: .cancel) { newTag = "" }
+        }
+        .confirmationDialog("Supprimer cette note ?", isPresented: $confirmDelete) {
+            Button("Supprimer", role: .destructive) {
+                player.tearDown()
+                context.delete(meeting)
+                save()
+                dismiss()
+            }
+        } message: {
+            Text("Elle sera supprimée de tous tes appareils (iCloud). Les rappels déjà créés restent dans l'app Rappels.")
+        }
+    }
+
+    // MARK: - En-tête
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(NoteCategory.allCases) { category in
+                        Button { meeting.category = category; meeting.autoCategory = false; save() } label: {
+                            Label(category.label, systemImage: category.symbol)
+                        }
+                    }
+                } label: {
+                    Chip(text: meeting.category.label, symbol: meeting.category.symbol, color: Theme.color(meeting.category.colorName))
+                }
+                .menuStyle(.button).buttonStyle(.plain)
+
+                Menu {
+                    Button("Aucun dossier") { meeting.folderID = ""; save() }
+                    ForEach(folders) { folder in
+                        Button { meeting.folderID = folder.id.uuidString; save() } label: { Label(folder.name, systemImage: folder.symbol) }
+                    }
+                } label: {
+                    if let folder = currentFolder {
+                        Chip(text: folder.name, symbol: folder.symbol, color: Theme.color(folder.colorName))
+                    } else {
+                        Chip(text: "Dossier", symbol: "folder.badge.plus", color: .secondary)
+                    }
+                }
+                .menuStyle(.button).buttonStyle(.plain)
+
+                Spacer()
+                Button { meeting.isFavorite.toggle(); save() } label: {
+                    Image(systemName: meeting.isFavorite ? "star.fill" : "star")
+                        .font(.title3).foregroundStyle(meeting.isFavorite ? .yellow : .secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(meeting.isFavorite ? "Retirer des favoris" : "Ajouter aux favoris")
+            }
+
+            TextField("Titre", text: Binding(get: { meeting.title }, set: { meeting.title = $0; meeting.autoTitle = false }), axis: .vertical)
+                .font(.title.weight(.bold))
+                .textFieldStyle(.plain)
+                .onSubmit(save)
+
+            HStack(spacing: 10) {
+                Label { Text(meeting.createdAt, format: .dateTime.weekday(.abbreviated).day().month().hour().minute()) } icon: { Image(systemName: "calendar") }
+                Label(TimeFormat.duration(meeting.duration), systemImage: "clock")
+                Text("\(meeting.language.flag) \(meeting.language.label)")
+            }
+            .font(.caption).foregroundStyle(.secondary)
+
+            TextField("Participants", text: $meeting.attendees)
+                .font(.callout).textFieldStyle(.plain).foregroundStyle(.secondary)
+                .onSubmit(save)
+
+            FlowLayout(spacing: 6) {
+                ForEach(meeting.tags, id: \.self) { tag in
+                    Menu {
+                        Button(role: .destructive) { meeting.tags = meeting.tags.filter { $0 != tag }; save() } label: {
+                            Label("Retirer #\(tag)", systemImage: "xmark")
+                        }
+                    } label: { Chip(text: "#\(tag)") }
+                    .menuStyle(.button).buttonStyle(.plain)
+                }
+                Button { addingTag = true } label: { Chip(text: "Tag", symbol: "plus", color: .secondary) }
+                    .buttonStyle(.plain)
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    @ViewBuilder private var statusBanners: some View {
+        if meeting.status == .processing {
+            Banner(text: "Transcription et résumé en cours sur l'appareil…", systemImage: "hourglass", tint: .blue)
+        }
+        if meeting.status == .failed, !meeting.errorMessage.isEmpty {
+            Banner(text: meeting.errorMessage, systemImage: "exclamationmark.triangle")
+        }
+        if let errorText { Banner(text: errorText, systemImage: "exclamationmark.triangle") }
+        if let working {
+            HStack(spacing: 8) { ProgressView().controlSize(.small); Text(working) }
+                .font(.callout).card(padding: 12)
+        }
+    }
+
+    private var tabPicker: some View {
+        HStack(spacing: 4) {
+            ForEach(Tab.allCases, id: \.self) { item in
+                Button { withAnimation(.snappy) { tab = item } } label: {
+                    Text(item.rawValue)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .foregroundStyle(tab == item ? .white : .primary)
+                        .background(tab == item ? Theme.accent : .clear, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(Theme.card, in: Capsule())
+    }
+
+    // MARK: - Résumé
+
+    @ViewBuilder private var summaryTab: some View {
+        if meeting.summary.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Pas encore de résumé", systemImage: "sparkles").font(.headline)
+                if let reason = Summarizer.unavailableReason {
+                    Text(reason).foregroundStyle(.secondary)
+                } else {
+                    Button { Task { await runSummary() } } label: { Label("Générer le résumé", systemImage: "sparkles") }
+                        .buttonStyle(.borderedProminent).tint(Theme.accent)
+                        .disabled(meeting.segments.isEmpty || working != nil)
+                }
+            }
+            .card()
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Résumé", systemImage: "sparkles").font(.headline).foregroundStyle(Theme.accent)
+                Text(meeting.summary).textSelection(.enabled)
+            }
+            .card()
+
+            if !meeting.keyPoints.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Points clés", systemImage: "list.bullet").font(.headline)
+                    ForEach(meeting.keyPoints, id: \.self) { point in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Circle().fill(Theme.accent).frame(width: 6, height: 6)
+                            Text(point)
+                        }
+                    }
+                }
+                .card()
+            }
+        }
+
+        tasksCard
+        if !meeting.highlights.isEmpty { highlightsCard }
+
+        HStack {
+            Button { askAssistant = true } label: { Label("Poser une question", systemImage: "bubble.left.and.text.bubble.right") }
+                .buttonStyle(SoftButtonStyle())
+            Spacer()
+            if !meeting.summary.isEmpty {
+                Button { Task { await runSummary() } } label: { Label("Refaire", systemImage: "arrow.clockwise") }
+                    .font(.callout)
+                    .disabled(working != nil || Summarizer.unavailableReason != nil)
+            }
+        }
+    }
+
+    private var tasksCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Tâches", systemImage: "checklist").font(.headline)
+                Spacer()
+                if meeting.actionItems.contains(where: { $0.dueDate != nil && !$0.hasReminder && !$0.done }) {
+                    Button { Task { await MeetingProcessor.addReminders(for: meeting); save() } } label: {
+                        Label("Tout ajouter aux Rappels", systemImage: "bell.badge")
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+                Button { creatingTask = true } label: { Image(systemName: "plus.circle.fill").font(.title3) }
+                    .buttonStyle(.plain).foregroundStyle(Theme.accent)
+            }
+            if meeting.actionItems.isEmpty {
+                Text("Aucune tâche détectée.").font(.callout).foregroundStyle(.secondary)
+            }
+            ForEach(meeting.actionItems) { item in
+                TaskRow(item: item, onToggle: { toggle(item) }, onTap: { editingTask = item })
+            }
+        }
+        .card()
+    }
+
+    private var highlightsCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Moments marqués", systemImage: "flag.fill").font(.headline).foregroundStyle(.orange)
+            ForEach(meeting.highlights, id: \.self) { time in
+                Button { player.seek(to: max(0, time - 3), play: true) } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        Text(TimeFormat.clock(time)).font(.caption.monospacedDigit().weight(.semibold))
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(.orange.opacity(0.15), in: Capsule())
+                        Text(textNear(time)).font(.callout).foregroundStyle(.primary).lineLimit(2)
+                        Spacer()
+                        Image(systemName: "play.circle").foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .card()
+    }
+
+    // MARK: - Transcription
+
+    @ViewBuilder private var transcriptTab: some View {
+        let segments = meeting.segments
+        if segments.isEmpty {
+            Text(meeting.status == .processing ? "Transcription en cours…" : "Aucune parole transcrite.")
+                .foregroundStyle(.secondary).card()
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text("Intervenants").font(.caption).foregroundStyle(.secondary)
+                    ForEach(meeting.speakers, id: \.self) { speaker in
+                        Button { newSpeakerName = speaker; renamingSpeaker = speaker } label: {
+                            Chip(text: speaker, symbol: "pencil", color: color(for: speaker))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.bottom, 6)
+                ForEach(segments) { segment in
+                    let isCurrent = player.isPlaying && player.currentTime >= segment.start && player.currentTime < max(segment.end, segment.start + 1)
+                    let flagged = meeting.highlights.contains { $0 >= segment.start - 1 && $0 <= max(segment.end, segment.start + 1) }
+                    Button { player.seek(to: segment.start, play: true) } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 4) {
+                                Text("\(segment.speaker) · \(TimeFormat.clock(segment.start))")
+                                    .font(.caption.weight(.semibold)).foregroundStyle(color(for: segment.speaker))
+                                if flagged { Image(systemName: "flag.fill").font(.caption2).foregroundStyle(.orange) }
+                            }
+                            Text(segment.text).foregroundStyle(.primary).multilineTextAlignment(.leading)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(isCurrent ? Theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                }
+                if !meeting.engine.isEmpty {
+                    Text("Moteur : \(meeting.engine)").font(.caption2).foregroundStyle(.tertiary).padding(.top, 8)
+                }
+            }
+            .card(padding: 10)
+        }
+    }
+
+    // MARK: - Traduction
+
+    private var translationTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Picker("Traduire en", selection: $translationTarget) {
+                    ForEach(MeetingLanguage.outputChoices) { Text("\($0.flag) \($0.label)").tag($0) }
+                }
+                .fixedSize()
+                Spacer()
+                Button { startTranslation() } label: { Label("Traduire", systemImage: "translate") }
+                    .buttonStyle(.borderedProminent).tint(Theme.accent)
+                    .disabled(meeting.segments.isEmpty || working != nil)
+            }
+            Text("Traduction sur l'appareil (Apple). Au premier usage, le système peut proposer de télécharger la langue.")
+                .font(.caption).foregroundStyle(.secondary)
+            if !meeting.translatedText.isEmpty {
+                Divider()
+                Text(meeting.translatedText).textSelection(.enabled)
+            }
+        }
+        .card()
+    }
+
+    // MARK: - Lecteur
+
+    private var playerBar: some View {
+        VStack(spacing: 6) {
+            Slider(value: Binding(get: { player.currentTime }, set: { player.seek(to: $0) }), in: 0...max(player.duration, 1))
+                .tint(Theme.accent)
+            HStack {
+                Text(TimeFormat.clock(player.currentTime)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Spacer()
+                Button { player.skip(-15) } label: { Image(systemName: "gobackward.15").font(.title3) }
+                Button { player.togglePlay() } label: {
+                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 40)).foregroundStyle(Theme.accent)
+                }
+                .padding(.horizontal, 18)
+                Button { player.skip(15) } label: { Image(systemName: "goforward.15").font(.title3) }
+                Spacer()
+                Text(TimeFormat.clock(player.duration)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    // MARK: - Barre d'outils
+
+    @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
+        ToolbarItem {
+            Menu {
+                let snap = meeting.snapshot
+                ShareLink(item: PDFExport(snapshot: snap), preview: SharePreview("\(snap.title).pdf")) { Label("PDF", systemImage: "doc.richtext") }
+                ShareLink(item: MarkdownExport(snapshot: snap), preview: SharePreview("\(snap.title).md")) { Label("Markdown", systemImage: "number") }
+                ShareLink(item: TextExport(snapshot: snap), preview: SharePreview("\(snap.title).txt")) { Label("Texte", systemImage: "doc.plaintext") }
+            } label: { Label("Exporter", systemImage: "square.and.arrow.up") }
+        }
+        ToolbarItem {
+            Menu {
+                Menu("Retranscrire en…") {
+                    ForEach(MeetingLanguage.allCases) { lang in
+                        Button("\(lang.flag) \(lang.label)") { Task { await retranscribe(lang) } }
+                    }
+                }
+                .disabled(meeting.micAudio == nil || working != nil)
+                Button(role: .destructive) { confirmDelete = true } label: { Label("Supprimer", systemImage: "trash") }
+            } label: { Label("Plus", systemImage: "ellipsis.circle") }
+        }
+    }
+
+    // MARK: - Actions
+
+    private var currentFolder: Folder? { folders.first { $0.id.uuidString == meeting.folderID } }
+
+    private func save() { try? context.save() }
+
+    private func textNear(_ time: Double) -> String {
+        let segments = meeting.segments
+        let match = segments.last { $0.start <= time + 1 } ?? segments.first
+        return match?.text ?? "Moment marqué"
+    }
+
+    private func toggle(_ item: ActionItem) {
+        var items = meeting.actionItems
+        guard let i = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[i].done.toggle()
+        RemindersService.shared.setCompleted(items[i].reminderID, done: items[i].done)
+        meeting.actionItems = items
+        save()
+    }
+
+    private func runSummary() async {
+        working = "Résumé avec Apple Intelligence…"
+        errorText = nil
+        do { try await MeetingProcessor.summarize(meeting); save() } catch { errorText = error.localizedDescription }
+        working = nil
+    }
+
+    private func retranscribe(_ language: MeetingLanguage) async {
+        working = "Nouvelle transcription (\(language.label))…"
+        errorText = nil
+        player.tearDown()
+        await MeetingProcessor.retranscribe(meeting, language: language, context: context)
+        await player.load(meeting)
+        working = nil
+    }
+
+    private func startTranslation() {
+        errorText = nil
+        let source = meeting.language.translationLanguage
+        let target = Locale.Language(identifier: translationTarget.whisperCode ?? "fr")
+        if translationConfig?.source == source && translationConfig?.target == target {
+            translationConfig?.invalidate()
+        } else {
+            translationConfig = TranslationSession.Configuration(source: source, target: target)
+        }
+    }
+
+    private func translate(with session: TranslationSession) async {
+        working = "Traduction…"
+        defer { working = nil }
+        let segments = meeting.segments
+        let requests = segments.map { TranslationSession.Request(sourceText: $0.text, clientIdentifier: $0.id.uuidString) }
+        do {
+            let responses = try await session.translations(from: requests)
+            let byID = Dictionary(responses.compactMap { r in r.clientIdentifier.map { ($0, r.targetText) } }, uniquingKeysWith: { a, _ in a })
+            meeting.translatedText = segments.map { "\($0.speaker) : \(byID[$0.id.uuidString] ?? $0.text)" }.joined(separator: "\n")
+            meeting.translatedLanguage = translationTarget.rawValue
+            save()
+        } catch {
+            errorText = "Traduction impossible : \(error.localizedDescription)"
+        }
+    }
+
+    private func color(for speaker: String) -> Color {
+        let palette: [Color] = [Theme.accent, .teal, .orange, .pink, .purple, .blue]
+        let index = meeting.speakers.firstIndex(of: speaker) ?? 0
+        return palette[index % palette.count]
+    }
+}
+
+// MARK: - Tâches
+
+/// Ligne de tâche : case à cocher, texte, responsable, échéance, cloche si rappel.
+struct TaskRow: View {
+    let item: ActionItem
+    var noteTitle: String? = nil
+    let onToggle: () -> Void
+    let onTap: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Button(action: onToggle) {
+                Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(item.done ? .green : .secondary)
+            }
+            .buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.task).strikethrough(item.done).foregroundStyle(item.done ? .secondary : .primary)
+                HStack(spacing: 6) {
+                    if let due = item.dueDate {
+                        Label(due.formatted(.dateTime.weekday(.abbreviated).day().month().hour().minute()), systemImage: "calendar")
+                            .foregroundStyle(!item.done && due < Date() ? .red : .secondary)
+                    } else if !item.due.isEmpty {
+                        Label(item.due, systemImage: "calendar").foregroundStyle(.secondary)
+                    }
+                    if !item.owner.isEmpty { Label(item.owner, systemImage: "person").foregroundStyle(.secondary) }
+                    if item.hasReminder { Image(systemName: "bell.fill").foregroundStyle(.orange) }
+                }
+                .font(.caption)
+                if let noteTitle { Text(noteTitle).font(.caption2).foregroundStyle(.tertiary).lineLimit(1) }
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTap)
+    }
+}
+
+/// Création / modification d'une tâche, avec échéance et rappel.
+struct TaskEditor: View {
+    @Bindable var meeting: Meeting
+    let item: ActionItem?
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var task = ""
+    @State private var owner = ""
+    @State private var hasDate = false
+    @State private var date = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
+    @State private var errorText: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Tâche", text: $task, axis: .vertical)
+                    TextField("Responsable (facultatif)", text: $owner)
+                }
+                Section {
+                    Toggle("Échéance", isOn: $hasDate)
+                    if hasDate { DatePicker("Date", selection: $date) }
+                } footer: {
+                    if let item, item.hasReminder {
+                        Text("Un rappel existe déjà dans l'app Rappels.")
+                    } else {
+                        Text("Avec une échéance, la tâche peut devenir un rappel Apple, avec une alerte.")
+                    }
+                }
+                if let errorText { Section { Text(errorText).foregroundStyle(.orange) } }
+                if let item {
+                    Section {
+                        Button(role: .destructive) {
+                            RemindersService.shared.remove(item.reminderID)
+                            meeting.actionItems = meeting.actionItems.filter { $0.id != item.id }
+                            try? context.save()
+                            dismiss()
+                        } label: { Label("Supprimer la tâche", systemImage: "trash") }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(item == nil ? "Nouvelle tâche" : "Tâche")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Menu {
+                        Button("Enregistrer") { Task { await save(addReminder: false) } }
+                        Button { Task { await save(addReminder: true) } } label: { Label("Enregistrer + rappel", systemImage: "bell") }
+                            .disabled(!hasDate || item?.hasReminder == true)
+                    } label: { Text("OK").bold() } primaryAction: {
+                        Task { await save(addReminder: hasDate && item?.hasReminder != true && AppSettings.autoReminders) }
+                    }
+                    .disabled(task.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .onAppear {
+                guard let item else { return }
+                task = item.task
+                owner = item.owner
+                if let due = item.dueDate { hasDate = true; date = due }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 400, minHeight: 360)
+        #endif
+    }
+
+    private func save(addReminder: Bool) async {
+        var items = meeting.actionItems
+        var edited = item ?? ActionItem(task: "")
+        edited.task = task.trimmingCharacters(in: .whitespacesAndNewlines)
+        edited.owner = owner
+        edited.dueDate = hasDate ? date : nil
+        if addReminder {
+            do { edited.reminderID = try await RemindersService.shared.add(edited, noteTitle: meeting.title) } catch {
+                errorText = error.localizedDescription
+                return
+            }
+        }
+        if let index = items.firstIndex(where: { $0.id == edited.id }) { items[index] = edited } else { items.append(edited) }
+        meeting.actionItems = items
+        try? context.save()
+        dismiss()
+    }
+}

@@ -14,8 +14,188 @@ struct ActionItem: Codable, Hashable, Identifiable, Sendable {
     var id: UUID = UUID()
     var task: String
     var owner: String = ""
+    /// Échéance telle qu'elle a été dite (« jeudi prochain »).
     var due: String = ""
     var done: Bool = false
+    /// Échéance précise, si elle a pu être calculée.
+    var dueDate: Date? = nil
+    /// Identifiant du rappel créé dans l'app Rappels d'Apple.
+    var reminderID: String? = nil
+
+    init(task: String, owner: String = "", due: String = "", dueDate: Date? = nil) {
+        self.task = task
+        self.owner = owner
+        self.due = due
+        self.dueDate = dueDate
+    }
+
+    // Décodage tolérant : une ancienne tâche sans les nouveaux champs reste lisible.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        task = try c.decodeIfPresent(String.self, forKey: .task) ?? ""
+        owner = try c.decodeIfPresent(String.self, forKey: .owner) ?? ""
+        due = try c.decodeIfPresent(String.self, forKey: .due) ?? ""
+        done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+        dueDate = try c.decodeIfPresent(Date.self, forKey: .dueDate)
+        reminderID = try c.decodeIfPresent(String.self, forKey: .reminderID)
+    }
+
+    var hasReminder: Bool { !(reminderID ?? "").isEmpty }
+}
+
+/// Type de note. Choisi à l'enregistrement ou proposé par l'IA.
+enum NoteCategory: String, CaseIterable, Identifiable, Codable, Sendable {
+    case meeting, call, memo, idea, lecture, interview, journal
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .meeting: return "Réunion"
+        case .call: return "Appel"
+        case .memo: return "Note"
+        case .idea: return "Idée"
+        case .lecture: return "Cours"
+        case .interview: return "Entretien"
+        case .journal: return "Journal"
+        }
+    }
+
+    var pluralLabel: String {
+        switch self {
+        case .meeting: return "Réunions"
+        case .call: return "Appels"
+        case .memo: return "Notes"
+        case .idea: return "Idées"
+        case .lecture: return "Cours"
+        case .interview: return "Entretiens"
+        case .journal: return "Journal"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .meeting: return "person.3.fill"
+        case .call: return "phone.fill"
+        case .memo: return "note.text"
+        case .idea: return "lightbulb.fill"
+        case .lecture: return "graduationcap.fill"
+        case .interview: return "mic.fill"
+        case .journal: return "book.fill"
+        }
+    }
+
+    var colorName: String {
+        switch self {
+        case .meeting: return "blue"
+        case .call: return "green"
+        case .memo: return "indigo"
+        case .idea: return "yellow"
+        case .lecture: return "orange"
+        case .interview: return "pink"
+        case .journal: return "teal"
+        }
+    }
+
+    /// Correspondance souple avec la réponse de l'IA.
+    static func from(aiLabel: String) -> NoteCategory? {
+        let l = aiLabel.lowercased()
+        return allCases.first { l.contains($0.label.lowercased()) || l.contains($0.rawValue) }
+    }
+}
+
+/// « Transformer en… » : ce que l'on peut générer à partir d'un enregistrement.
+enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
+    case minutes, actionList, email, article, socialPost, studyNotes, journalEntry, quotes, faq, custom
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .minutes: return "Compte rendu"
+        case .actionList: return "Liste de tâches"
+        case .email: return "E-mail"
+        case .article: return "Article"
+        case .socialPost: return "Post LinkedIn"
+        case .studyNotes: return "Fiche de révision"
+        case .journalEntry: return "Journal"
+        case .quotes: return "Citations clés"
+        case .faq: return "Questions-réponses"
+        case .custom: return "Personnalisé"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .minutes: return "Ordre du jour, décisions, prochaines étapes"
+        case .actionList: return "Tâches classées par priorité"
+        case .email: return "Compte rendu prêt à envoyer"
+        case .article: return "Texte structuré avec titres"
+        case .socialPost: return "Post court et engageant"
+        case .studyNotes: return "Notions, définitions, à retenir"
+        case .journalEntry: return "Récit à la première personne"
+        case .quotes: return "Les phrases marquantes"
+        case .faq: return "Questions et réponses"
+        case .custom: return "Ta propre consigne"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .minutes: return "doc.text.fill"
+        case .actionList: return "checklist"
+        case .email: return "envelope.fill"
+        case .article: return "newspaper.fill"
+        case .socialPost: return "bubble.left.and.text.bubble.right.fill"
+        case .studyNotes: return "graduationcap.fill"
+        case .journalEntry: return "book.closed.fill"
+        case .quotes: return "quote.opening"
+        case .faq: return "questionmark.bubble.fill"
+        case .custom: return "wand.and.stars"
+        }
+    }
+
+    var colorName: String {
+        switch self {
+        case .minutes: return "blue"
+        case .actionList: return "green"
+        case .email: return "indigo"
+        case .article: return "purple"
+        case .socialPost: return "teal"
+        case .studyNotes: return "orange"
+        case .journalEntry: return "pink"
+        case .quotes: return "yellow"
+        case .faq: return "mint"
+        case .custom: return "gray"
+        }
+    }
+
+    /// Consigne donnée à l'IA (la langue est ajoutée par le Summarizer).
+    var instruction: String {
+        switch self {
+        case .minutes:
+            return "Rédige un compte rendu structuré : contexte, points abordés, décisions, prochaines étapes (avec responsables si connus)."
+        case .actionList:
+            return "Dresse la liste des tâches à faire, regroupées par priorité (Urgent, Important, Plus tard), une ligne par tâche commençant par « - [ ] »."
+        case .email:
+            return "Rédige un e-mail de compte rendu professionnel et court : objet, salutation, résumé, décisions, prochaines étapes, formule de politesse."
+        case .article:
+            return "Rédige un article clair avec un titre, une introduction, des intertitres et une conclusion, à partir des idées exprimées."
+        case .socialPost:
+            return "Rédige un post LinkedIn de 120 à 200 mots : une accroche forte, 3 idées clés, une question finale. Pas de hashtags excessifs (3 maximum)."
+        case .studyNotes:
+            return "Rédige une fiche de révision : notions clés, définitions, exemples, et une section « À retenir » en 5 points."
+        case .journalEntry:
+            return "Rédige une entrée de journal à la première personne, chaleureuse et fidèle à ce qui a été dit."
+        case .quotes:
+            return "Extrais les 5 à 10 phrases les plus marquantes, mot pour mot, avec l'intervenant si connu."
+        case .faq:
+            return "Rédige 5 à 8 questions-réponses qui couvrent l'essentiel du contenu."
+        case .custom:
+            return ""
+        }
+    }
 }
 
 /// Langues gérées. Le moteur Apple est utilisé quand il gère la langue sur l'appareil ;
@@ -90,11 +270,19 @@ struct MeetingSnapshot: Sendable {
     var actionItems: [ActionItem]
     var segments: [TranscriptSegment]
     var translatedText: String
+    var category: NoteCategory = .memo
+    var tags: [String] = []
+    var highlights: [Double] = []
 }
 
 enum JSONCoding {
     static func encode<T: Encodable>(_ value: T) -> String {
         guard let data = try? JSONEncoder().encode(value) else { return "[]" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func encodeObject(_ value: [String: String]) -> String {
+        guard let data = try? JSONEncoder().encode(value) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
     }
 

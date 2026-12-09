@@ -6,8 +6,25 @@ import Foundation
 protocol AudioSource: AnyObject {
     var speaker: String { get }
     var onBuffer: ((AVAudioPCMBuffer) -> Void)? { get set }
+    /// Niveau sonore 0…1, environ 10 fois par seconde (thread audio).
+    var onLevel: ((Float) -> Void)? { get set }
+    /// En pause, le son n'est ni écrit ni transcrit.
+    var isPaused: Bool { get set }
     func start(fileURL: URL) async throws
     func stop() async
+}
+
+enum AudioLevel {
+    /// Niveau perçu (0…1) d'un tampon mono : RMS converti en décibels.
+    static func of(_ buffer: AVAudioPCMBuffer) -> Float {
+        guard let data = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return 0 }
+        let n = Int(buffer.frameLength)
+        var sum: Float = 0
+        for i in 0..<n { sum += data[i] * data[i] }
+        let rms = sqrt(sum / Float(n))
+        let db = 20 * log10(max(rms, 0.000_01))
+        return max(0, min(1, (db + 55) / 50))   // -55 dB → 0, -5 dB → 1
+    }
 }
 
 enum AudioFiles {

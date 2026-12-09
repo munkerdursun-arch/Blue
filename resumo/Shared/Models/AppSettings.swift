@@ -12,6 +12,8 @@ enum SettingsKey {
     static let calendarReminders = "calendarReminders"
     static let captureSystemAudio = "captureSystemAudio"
     static let meetingDetection = "meetingDetection"
+    static let autoReminders = "autoReminders"
+    static let autoOrganize = "autoOrganize"
 }
 
 enum AppSettings {
@@ -29,6 +31,8 @@ enum AppSettings {
             SettingsKey.calendarReminders: true,
             SettingsKey.captureSystemAudio: true,
             SettingsKey.meetingDetection: true,
+            SettingsKey.autoReminders: true,
+            SettingsKey.autoOrganize: true,
         ])
     }
 
@@ -48,4 +52,6 @@ enum AppSettings {
     static var calendarReminders: Bool { d.bool(forKey: SettingsKey.calendarReminders) }
     static var captureSystemAudio: Bool { d.bool(forKey: SettingsKey.captureSystemAudio) }
     static var meetingDetection: Bool { d.bool(forKey: SettingsKey.meetingDetection) }
+    static var autoReminders: Bool { d.bool(forKey: SettingsKey.autoReminders) }
+    static var autoOrganize: Bool { d.bool(forKey: SettingsKey.autoOrganize) }
 }

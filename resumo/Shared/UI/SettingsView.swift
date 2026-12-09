@@ -12,6 +12,9 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.calendarReminders) private var calendarReminders = true
     @AppStorage(SettingsKey.captureSystemAudio) private var captureSystemAudio = true
     @AppStorage(SettingsKey.meetingDetection) private var meetingDetection = true
+    @AppStorage(SettingsKey.autoReminders) private var autoReminders = true
+    @AppStorage(SettingsKey.autoOrganize) private var autoOrganize = true
+    @State private var remindersDenied = false
 
     @State private var engineStatus: [MeetingLanguage: Bool] = [:]
 
@@ -39,6 +42,23 @@ struct SettingsView: View {
                 Toggle("Capturer aussi le son des visios (Zoom, Teams, Meet…)", isOn: $captureSystemAudio)
                 Toggle("Proposer d'enregistrer quand une visio démarre", isOn: $meetingDetection)
                 #endif
+            }
+
+            Section {
+                Toggle("Classer automatiquement (catégorie, tags, dossier)", isOn: $autoOrganize)
+                Toggle("Rappels intelligents", isOn: $autoReminders)
+                    .onChange(of: autoReminders) { _, on in
+                        guard on else { return }
+                        Task { remindersDenied = !(await RemindersService.shared.requestAccess()) }
+                    }
+                if remindersDenied {
+                    Text("Accès aux Rappels refusé : active-le dans Réglages › Confidentialité › Rappels.")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            } header: {
+                Text("Organisation")
+            } footer: {
+                Text("Après chaque enregistrement, l'IA choisit une catégorie, ajoute des tags et range la note dans un dossier existant. Les tâches avec une date (« envoyer le devis vendredi ») deviennent des rappels Apple avec une alerte.")
             }
 
             Section {
