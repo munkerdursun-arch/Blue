@@ -43,7 +43,7 @@ settings:
     # Équipe payante (programme Apple Developer, même Team ID que l’équipe personnelle).
     DEVELOPMENT_TEAM: A9AJ3Z2J9K
     SIGNING_MODE: ""
-    ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
 targets:
   # ---------------------------------------------------------------- iPhone
