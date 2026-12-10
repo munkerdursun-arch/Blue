@@ -163,9 +163,11 @@ struct NoteDetailView: View {
 
     @ViewBuilder private var statusBanners: some View {
         if meeting.status == .processing {
-            Banner(text: "Transcription et résumé en cours sur l'appareil…", systemImage: "hourglass", tint: .blue)
+            Banner(text: meeting.segments.isEmpty ? "Transcription en cours sur l'appareil…"
+                                                  : "Résumé en cours avec Apple Intelligence… La transcription est déjà lisible.",
+                   systemImage: "hourglass", tint: .blue)
         }
-        if meeting.status == .failed, !meeting.errorMessage.isEmpty {
+        if meeting.status != .processing, !meeting.errorMessage.isEmpty {
             Banner(text: meeting.errorMessage, systemImage: "exclamationmark.triangle")
         }
         if let errorText { Banner(text: errorText, systemImage: "exclamationmark.triangle") }
@@ -198,7 +200,11 @@ struct NoteDetailView: View {
     // MARK: - Résumé
 
     @ViewBuilder private var summaryTab: some View {
-        if meeting.summary.isEmpty {
+        if meeting.summary.isEmpty && meeting.status == .processing {
+            HStack(spacing: 10) { ProgressView(); Text("Résumé en cours…").foregroundStyle(.secondary) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
+        } else if meeting.summary.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 Label("Pas encore de résumé", systemImage: "sparkles").font(.headline)
                 if let reason = Summarizer.unavailableReason {
@@ -435,7 +441,11 @@ struct NoteDetailView: View {
     private func runSummary() async {
         working = "Résumé avec Apple Intelligence…"
         errorText = nil
-        do { try await MeetingProcessor.summarize(meeting); save() } catch { errorText = error.localizedDescription }
+        do {
+            try await MeetingProcessor.summarize(meeting)
+            meeting.errorMessage = ""
+            save()
+        } catch { errorText = error.localizedDescription }
         working = nil
     }
 

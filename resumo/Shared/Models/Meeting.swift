@@ -155,9 +155,25 @@ final class Meeting {
     }
 
     /// Transcription horodatée, utilisée comme entrée de l'IA.
+    /// Texte envoyé à l'IA, aussi court que possible (moins de texte = résumé plus rapide) :
+    /// pas d'horodatage ; le nom de l'intervenant seulement s'il y en a plusieurs,
+    /// et seulement quand il change.
     var transcriptForAI: String {
-        segments.map { "[\(TimeFormat.clock($0.start))] \($0.speaker) : \($0.text)" }
-            .joined(separator: "\n")
+        let list = segments
+        let multiple = Set(list.map(\.speaker)).count > 1
+        var lines: [String] = []
+        var previous = ""
+        for segment in list {
+            let text = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            if multiple && segment.speaker != previous {
+                lines.append("\(segment.speaker) : \(text)")
+                previous = segment.speaker
+            } else {
+                lines.append(text)
+            }
+        }
+        return lines.joined(separator: "\n")
     }
 
     var snapshot: MeetingSnapshot {

@@ -291,17 +291,31 @@ enum MeetingProcessor {
                 meeting.engine = engine
             }
             try? context.save()
-
-            if AppSettings.autoSummarize, !meeting.segments.isEmpty, Summarizer.unavailableReason == nil {
-                progress("Résumé avec Apple Intelligence…")
-                try await summarize(meeting)
-            }
-            meeting.status = .ready
         } catch {
             meeting.status = .failed
             meeting.errorMessage = error.localizedDescription
+            try? context.save()
+            return
         }
-        try? context.save()
+
+        // Le résumé se fait en arrière-plan : l'écran d'enregistrement se ferme dès que la
+        // transcription est prête, et la note se remplit quand le résumé arrive.
+        if AppSettings.autoSummarize, !meeting.segments.isEmpty, Summarizer.unavailableReason == nil {
+            Task { @MainActor in
+                do {
+                    try await summarize(meeting)
+                    meeting.status = .ready
+                } catch {
+                    // La transcription reste utilisable ; le résumé pourra être relancé.
+                    meeting.status = .ready
+                    meeting.errorMessage = "Résumé impossible : \(error.localizedDescription)"
+                }
+                try? context.save()
+            }
+        } else {
+            meeting.status = .ready
+            try? context.save()
+        }
     }
 
     static func summarize(_ meeting: Meeting) async throws {

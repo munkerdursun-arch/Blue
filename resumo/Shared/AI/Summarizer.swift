@@ -66,8 +66,11 @@ enum Summarizer {
 
     // MARK: - Résumé de réunion
 
-    private static let directLimit = 6_000   // caractères envoyés en une fois
-    private static let chunkSize = 4_500     // taille d'un morceau pour les longues réunions
+    // Le modèle d'Apple a une fenêtre d'environ 4 000 jetons (consigne + texte + réponse).
+    // Moins de morceaux = moins d'appels = résumé plus rapide. Si le contexte déborde,
+    // summarize() recondense automatiquement avec des morceaux plus petits.
+    private static let directLimit = 9_000   // caractères envoyés en une fois
+    private static let chunkSize = 7_500     // taille d'un morceau pour les longues réunions
 
     static func summarize(transcript: String, attendees: String, outputLanguage: MeetingLanguage,
                           recordedAt: Date = Date(), folderNames: [String] = []) async throws -> GeneratedSummary {
@@ -119,7 +122,7 @@ enum Summarizer {
             var notes: [String] = []
             for part in chunks(of: current, size: chunk) {
                 let session = LanguageModelSession(instructions: """
-                    Résume l'extrait de réunion en notes concises (puces), en conservant
+                    Résume l'extrait en 5 à 10 puces très courtes, en conservant
                     les décisions, chiffres, noms, dates et tâches. N'invente rien.
                     Rédige en \(language.promptName).
                     """)
