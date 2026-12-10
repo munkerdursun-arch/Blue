@@ -67,10 +67,15 @@ final class Meeting {
         self.attendees = attendees
         self.calendarEventID = calendarEventID
         self.createdAt = Date()
+        self.sourceDevice = Meeting.currentDevice
+    }
+
+    /// Appareil sur lequel tourne l'appli (« Mac » ou « iPhone »).
+    static var currentDevice: String {
         #if os(macOS)
-        self.sourceDevice = "Mac"
+        return "Mac"
         #else
-        self.sourceDevice = "iPhone"
+        return "iPhone"
         #endif
     }
 

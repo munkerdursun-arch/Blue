@@ -15,6 +15,13 @@ enum FileTranscriber {
         return (segments, "Whisper (sur l'appareil)")
     }
 
+    /// true si la transcription de cette langue passera par Whisper (plus lent).
+    static func willUseWhisper(_ language: MeetingLanguage) async -> Bool {
+        if AppSettings.forceWhisper { return true }
+        guard let locale = language.appleLocale else { return true }
+        return !(await SpeechSupport.appleSupports(locale))
+    }
+
     static func transcribeWithApple(url: URL, locale: Locale, speaker: String) async throws -> [TranscriptSegment] {
         let resolved = await SpeechSupport.resolvedLocale(locale)
         let transcriber = SpeechSupport.makeTranscriber(locale: resolved, live: false)

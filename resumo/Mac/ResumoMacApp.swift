@@ -58,6 +58,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
 
         Task { @MainActor in
             MeetingDetector.shared.start()
+            await MeetingProcessor.recoverInterrupted(context: ModelStore.shared.mainContext)
             await NotificationService.shared.requestAuthorization()
             if AppSettings.calendarReminders { _ = await CalendarService.shared.requestAccess() }
             await CalendarService.shared.scheduleReminders()

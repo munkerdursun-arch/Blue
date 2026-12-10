@@ -96,7 +96,7 @@ struct SettingsView: View {
             } header: {
                 Text("Transcription (100 % sur l'appareil)")
             } footer: {
-                Text("Le moteur Apple transcrit en direct. Whisper sert pour les langues que le moteur Apple ne gère pas sur cet appareil et pour le mode « Auto » ; son modèle est téléchargé une fois (plusieurs centaines de Mo).")
+                Text("Le moteur Apple transcrit en direct : la note est prête quelques secondes après l'arrêt. Whisper sert pour les langues que le moteur Apple ne gère pas et pour le mode « Auto » ; il travaille après l'enregistrement et son modèle est téléchargé puis optimisé la 1re fois (plusieurs minutes). « Toujours utiliser Whisper » est donc beaucoup plus lent : à laisser désactivé pour le français et l'anglais.")
             }
 
             Section("Confidentialité") {

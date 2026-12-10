@@ -29,6 +29,9 @@ actor WhisperEngine {
     private var pipe: WhisperKit?
     private var loadedModel: String?
 
+    /// true si le modèle choisi est déjà chargé en mémoire (pas de préparation à attendre).
+    var isLoaded: Bool { pipe != nil && loadedModel == AppSettings.whisperModel }
+
     func transcribe(url: URL, languageCode: String?, speaker: String) async throws -> [TranscriptSegment] {
         let model = AppSettings.whisperModel
         if pipe == nil || loadedModel != model {

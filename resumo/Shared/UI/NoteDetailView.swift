@@ -163,9 +163,27 @@ struct NoteDetailView: View {
 
     @ViewBuilder private var statusBanners: some View {
         if meeting.status == .processing {
-            Banner(text: meeting.segments.isEmpty ? "Transcription en cours sur l'appareil…"
-                                                  : "Résumé en cours avec Apple Intelligence… La transcription est déjà lisible.",
-                   systemImage: "hourglass", tint: .blue)
+            if MeetingProcessor.isActive(meeting) || meeting.sourceDevice != Meeting.currentDevice && Date().timeIntervalSince(meeting.createdAt) < 600 {
+                Banner(text: meeting.segments.isEmpty ? "Transcription en cours sur l'appareil…"
+                                                      : "Résumé en cours avec Apple Intelligence… La transcription est déjà lisible.",
+                       systemImage: "hourglass", tint: .blue)
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("Le traitement a été interrompu (appli fermée ou appareil verrouillé).", systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                    Button {
+                        Task {
+                            working = meeting.segments.isEmpty ? "Transcription…" : "Résumé avec Apple Intelligence…"
+                            await MeetingProcessor.resume(meeting, context: context)
+                            working = nil
+                        }
+                    } label: { Label("Relancer le traitement", systemImage: "arrow.clockwise") }
+                        .buttonStyle(.borderedProminent).tint(Theme.accent)
+                        .disabled(working != nil || (meeting.segments.isEmpty && meeting.micAudio == nil))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card(padding: 12)
+            }
         }
         if meeting.status != .processing, !meeting.errorMessage.isEmpty {
             Banner(text: meeting.errorMessage, systemImage: "exclamationmark.triangle")
@@ -200,7 +218,7 @@ struct NoteDetailView: View {
     // MARK: - Résumé
 
     @ViewBuilder private var summaryTab: some View {
-        if meeting.summary.isEmpty && meeting.status == .processing {
+        if meeting.summary.isEmpty && meeting.status == .processing && MeetingProcessor.isActive(meeting) {
             HStack(spacing: 10) { ProgressView(); Text("Résumé en cours…").foregroundStyle(.secondary) }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .card()

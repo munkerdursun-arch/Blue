@@ -2,6 +2,9 @@ import AVFoundation
 import Foundation
 import Observation
 import SwiftData
+#if os(iOS)
+import UIKit
+#endif
 
 /// Chef d'orchestre d'un enregistrement de réunion :
 /// sources audio → transcription en direct → sauvegarde → traitement (Whisper si besoin, résumé).
@@ -266,23 +269,40 @@ final class RecordingController {
 /// Traitement après enregistrement (ou import, ou nouvelle transcription).
 @MainActor
 enum MeetingProcessor {
+    /// Notes en cours de traitement dans CE lancement de l'appli. Une note marquée
+    /// « en cours » qui n'est pas ici a été interrompue (appli fermée, iPhone verrouillé…).
+    static private(set) var active: Set<UUID> = []
+
+    static func isActive(_ meeting: Meeting) -> Bool { active.contains(meeting.id) }
+
     /// - liveSegments: transcription faite en direct ; nil = transcrire les fichiers.
     static func process(_ meeting: Meeting,
                         files: [(speaker: String, url: URL)],
                         liveSegments: [TranscriptSegment]?,
                         context: ModelContext,
                         progress: @escaping (String) -> Void) async {
+        active.insert(meeting.id)
+        // iOS : demande un délai pour finir si l'appli passe en arrière-plan.
+        let background = BackgroundWork("Résumo – transcription")
+        defer { background.end() }
+
         meeting.status = .processing
         meeting.errorMessage = ""
+        try? context.save()
         do {
             if let liveSegments {
                 meeting.segments = liveSegments.sorted { $0.start < $1.start }
                 meeting.engine = "Apple (sur l'appareil, en direct)"
             } else {
+                let whisper = await FileTranscriber.willUseWhisper(meeting.language)
                 var all: [TranscriptSegment] = []
                 var engine = ""
                 for (index, file) in files.enumerated() {
-                    progress(files.count > 1 ? "Transcription \(index + 1)/\(files.count)…" : "Transcription…")
+                    if whisper, !(await WhisperEngine.shared.isLoaded) {
+                        progress("Préparation de Whisper… La 1re fois : téléchargement (~600 Mo) puis optimisation, plusieurs minutes. Garde l'appli ouverte.")
+                    } else {
+                        progress(files.count > 1 ? "Transcription \(index + 1)/\(files.count)…" : "Transcription…")
+                    }
                     let result = try await FileTranscriber.transcribe(url: file.url, language: meeting.language, speaker: file.speaker)
                     all += result.segments
                     engine = result.engine
@@ -295,25 +315,61 @@ enum MeetingProcessor {
             meeting.status = .failed
             meeting.errorMessage = error.localizedDescription
             try? context.save()
+            active.remove(meeting.id)
             return
         }
+        startSummary(meeting, context: context)
+    }
 
-        // Le résumé se fait en arrière-plan : l'écran d'enregistrement se ferme dès que la
-        // transcription est prête, et la note se remplit quand le résumé arrive.
-        if AppSettings.autoSummarize, !meeting.segments.isEmpty, Summarizer.unavailableReason == nil {
-            Task { @MainActor in
-                do {
-                    try await summarize(meeting)
-                    meeting.status = .ready
-                } catch {
-                    // La transcription reste utilisable ; le résumé pourra être relancé.
-                    meeting.status = .ready
-                    meeting.errorMessage = "Résumé impossible : \(error.localizedDescription)"
-                }
-                try? context.save()
-            }
-        } else {
+    /// Le résumé se fait en arrière-plan : l'écran d'enregistrement se ferme dès que la
+    /// transcription est prête, et la note se remplit quand le résumé arrive.
+    private static func startSummary(_ meeting: Meeting, context: ModelContext) {
+        guard AppSettings.autoSummarize, !meeting.segments.isEmpty, Summarizer.unavailableReason == nil else {
             meeting.status = .ready
+            try? context.save()
+            active.remove(meeting.id)
+            return
+        }
+        active.insert(meeting.id)
+        Task { @MainActor in
+            let background = BackgroundWork("Résumo – résumé")
+            do {
+                try await summarize(meeting)
+                meeting.status = .ready
+            } catch {
+                // La transcription reste utilisable ; le résumé pourra être relancé.
+                meeting.status = .ready
+                meeting.errorMessage = "Résumé impossible : \(error.localizedDescription)"
+            }
+            try? context.save()
+            active.remove(meeting.id)
+            background.end()
+        }
+    }
+
+    /// Au lancement : reprend les notes de CET appareil restées « en cours »
+    /// (traitement interrompu). Celles d'un autre appareil se relancent à la main.
+    static func recoverInterrupted(context: ModelContext) async {
+        guard !RecordingController.shared.isBusy else { return }
+        let all = (try? context.fetch(FetchDescriptor<Meeting>())) ?? []
+        let stuck = all.filter {
+            $0.status == .processing && !active.contains($0.id) && $0.sourceDevice == Meeting.currentDevice
+        }
+        for meeting in stuck { await resume(meeting, context: context) }
+    }
+
+    /// Relance une note interrompue : résumé seul si la transcription existe, sinon
+    /// nouvelle transcription à partir de l'audio sauvegardé.
+    static func resume(_ meeting: Meeting, context: ModelContext) async {
+        guard !active.contains(meeting.id) else { return }
+        if !meeting.segments.isEmpty {
+            meeting.errorMessage = ""
+            startSummary(meeting, context: context)
+        } else if meeting.micAudio != nil {
+            await retranscribe(meeting, language: meeting.language, context: context)
+        } else {
+            meeting.status = .failed
+            meeting.errorMessage = "Traitement interrompu et audio introuvable."
             try? context.save()
         }
     }
@@ -418,5 +474,30 @@ enum MeetingProcessor {
         guard meeting.status != .failed else { return }
         await process(meeting, files: [(speaker: "Intervenant", url: local)], liveSegments: nil, context: context) { _ in }
         try? FileManager.default.removeItem(at: local)
+    }
+}
+
+/// Délai d'exécution demandé à iOS quand l'appli passe en arrière-plan pendant un
+/// traitement (environ 30 s ; ne suffit pas pour une première préparation de Whisper).
+@MainActor
+final class BackgroundWork {
+    #if os(iOS)
+    private var id: UIBackgroundTaskIdentifier = .invalid
+    #endif
+
+    init(_ name: String) {
+        #if os(iOS)
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            MainActor.assumeIsolated { self?.end() }
+        }
+        #endif
+    }
+
+    func end() {
+        #if os(iOS)
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+        #endif
     }
 }

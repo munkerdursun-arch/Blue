@@ -61,6 +61,7 @@ struct RootView: View {
             }
         }
         .animation(.snappy, value: tab)
+        .task { await MeetingProcessor.recoverInterrupted(context: ModelStore.shared.mainContext) }
         .fullScreenCover(isPresented: Binding(get: { recorder.isBusy }, set: { _ in })) {
             RecordingView()
         }
