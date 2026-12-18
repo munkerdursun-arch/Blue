@@ -75,15 +75,54 @@ final class AppleLiveTranscriber {
     }
 
     /// Termine la transcription et renvoie toutes les phrases définitives.
-    func finish() async -> [TranscriptSegment] {
+    /// Délai maximal : si le moteur ne rend pas la main (vu sur iPhone après un
+    /// silence), on l'arrête et on garde les phrases déjà reçues.
+    func finish(timeout: Double = 4) async -> [TranscriptSegment] {
         continuation?.finish()
         continuation = nil
-        do {
-            try await analyzer?.finalizeAndFinishThroughEndOfInput()
-        } catch {
-            print("Résumo : finalisation de la transcription : \(error)")
+        let analyzer = self.analyzer
+        let finalized = await waitAtMost(timeout) {
+            do { try await analyzer?.finalizeAndFinishThroughEndOfInput() }
+            catch { print("Résumo : finalisation de la transcription : \(error)") }
         }
-        await resultsTask?.value
+        if !finalized {
+            print("Résumo : finalisation trop longue, arrêt forcé")
+            _ = await waitAtMost(1) { await analyzer?.cancelAndFinishNow() }
+        }
+        let task = resultsTask
+        if !(await waitAtMost(1.5) { await task?.value }) { task?.cancel() }
+        self.analyzer = nil
+        resultsTask = nil
         return lock.withLock { collected }
+    }
+}
+
+/// Lance `operation` et attend au plus `seconds` secondes.
+/// Renvoie true si elle s'est terminée à temps, false sinon (elle continue alors seule).
+func waitAtMost(_ seconds: Double, _ operation: @escaping @Sendable () async -> Void) async -> Bool {
+    let gate = OnceGate()
+    return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+        Task {
+            await operation()
+            gate.fire { continuation.resume(returning: true) }
+        }
+        Task {
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            gate.fire { continuation.resume(returning: false) }
+        }
+    }
+}
+
+/// N'exécute qu'une seule fois la première action reçue (course entre deux tâches).
+private final class OnceGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    func fire(_ action: () -> Void) {
+        let first = lock.withLock { () -> Bool in
+            if done { return false }
+            done = true
+            return true
+        }
+        if first { action() }
     }
 }

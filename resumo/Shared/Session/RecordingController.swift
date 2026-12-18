@@ -194,15 +194,15 @@ final class RecordingController {
 
     func stop() async {
         guard phase == .recording else { return }
-        phase = .processing("Finalisation de l'enregistrement…")
+        phase = .processing("Enregistrement de la note…")
         #if os(iOS)
         LiveActivityManager.setProcessing()
         #endif
 
         for source in sources { await source.stop() }
-        var segments: [TranscriptSegment] = []
-        for transcriber in transcribers { segments += await transcriber.finish() }
 
+        // 1. La note est créée et sauvegardée tout de suite, avec l'audio et le texte
+        //    déjà reconnu en direct : rien n'est perdu, et l'écran se ferme sans attendre.
         let duration = elapsed()
         let context = ModelStore.shared.mainContext
         let meeting = Meeting(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -216,21 +216,35 @@ final class RecordingController {
         }
         meeting.micAudio = files.first.flatMap { try? Data(contentsOf: $0.url) }
         if files.count > 1 { meeting.systemAudio = try? Data(contentsOf: files[1].url) }
+        let provisional = liveSegments.sorted { $0.start < $1.start }
+        meeting.segments = provisional
+        meeting.status = .processing
         context.insert(meeting)
         try? context.save()
         lastMeetingID = meeting.id
+        MeetingProcessor.markActive(meeting.id)
 
-        await MeetingProcessor.process(meeting, files: files,
-                                       liveSegments: liveTranscription ? segments : nil,
-                                       context: context) { [weak self] step in
-            self?.phase = .processing(step)
-        }
-
+        // 2. Fin de transcription puis résumé en arrière-plan ; la note se complète seule.
+        let transcribers = self.transcribers
+        let files = self.files
+        let live = liveTranscription
+        let workDir = self.workDir
+        self.workDir = nil          // supprimé à la fin du traitement, pas maintenant
+        cleanUp()
+        phase = .idle
         #if os(iOS)
         LiveActivityManager.end()
         #endif
-        cleanUp()
-        phase = .idle
+
+        Task { @MainActor in
+            var segments: [TranscriptSegment] = []
+            for transcriber in transcribers { segments += await transcriber.finish() }
+            if segments.count < provisional.count { segments = provisional }
+            await MeetingProcessor.process(meeting, files: files,
+                                           liveSegments: live ? segments : nil,
+                                           context: context) { _ in }
+            if let workDir { try? FileManager.default.removeItem(at: workDir) }
+        }
     }
 
     /// Abandon sans sauvegarde (erreur au démarrage).
@@ -274,6 +288,9 @@ enum MeetingProcessor {
     static private(set) var active: Set<UUID> = []
 
     static func isActive(_ meeting: Meeting) -> Bool { active.contains(meeting.id) }
+
+    /// Signale qu'une note va être traitée (avant même le début du traitement).
+    static func markActive(_ id: UUID) { active.insert(id) }
 
     /// - liveSegments: transcription faite en direct ; nil = transcrire les fichiers.
     static func process(_ meeting: Meeting,
