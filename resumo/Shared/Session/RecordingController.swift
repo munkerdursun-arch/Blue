@@ -199,7 +199,9 @@ final class RecordingController {
         LiveActivityManager.setProcessing()
         #endif
 
-        for source in sources { await source.stop() }
+        // Arrêt des captures, chacune limitée à 3 s (l'arrêt de la capture du son
+        // du Mac peut parfois tarder).
+        for source in sources { _ = await waitAtMost(3) { await source.stop() } }
 
         // 1. La note est créée et sauvegardée tout de suite, avec l'audio et le texte
         //    déjà reconnu en direct : rien n'est perdu, et l'écran se ferme sans attendre.
@@ -237,8 +239,12 @@ final class RecordingController {
         #endif
 
         Task { @MainActor in
+            // Les transcriptions (micro, son du Mac) se terminent en parallèle.
             var segments: [TranscriptSegment] = []
-            for transcriber in transcribers { segments += await transcriber.finish() }
+            await withTaskGroup(of: [TranscriptSegment].self) { group in
+                for transcriber in transcribers { group.addTask { await transcriber.finish() } }
+                for await part in group { segments += part }
+            }
             if segments.count < provisional.count { segments = provisional }
             await MeetingProcessor.process(meeting, files: files,
                                            liveSegments: live ? segments : nil,
