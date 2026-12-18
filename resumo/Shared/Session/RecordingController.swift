@@ -95,7 +95,9 @@ final class RecordingController {
         var candidates: [AudioSource] = []
         #if os(macOS)
         candidates.append(MicSource(speaker: "Moi"))
-        if AppSettings.captureSystemAudio { candidates.append(SystemAudioSource(speaker: "Participants")) }
+        if AppSettings.captureSystemAudio {
+            candidates.append(SystemAudioSource(speaker: "Participants", recordScreen: AppSettings.recordScreen))
+        }
         #else
         candidates.append(MicSource(speaker: "Intervenant"))
         #endif
@@ -218,6 +220,12 @@ final class RecordingController {
         }
         meeting.micAudio = files.first.flatMap { try? Data(contentsOf: $0.url) }
         if files.count > 1 { meeting.systemAudio = try? Data(contentsOf: files[1].url) }
+        #if os(macOS)
+        if let video = sources.compactMap({ ($0 as? SystemAudioSource)?.videoURL }).first,
+           FileManager.default.fileExists(atPath: video.path) {
+            meeting.screenRecordingPath = video.path
+        }
+        #endif
         let provisional = liveSegments.sorted { $0.start < $1.start }
         meeting.segments = provisional
         meeting.status = .processing
@@ -341,6 +349,13 @@ enum MeetingProcessor {
             active.remove(meeting.id)
             return
         }
+
+        // Qui parle ? Une étiquette par voix, puis les noms proposés par l'IA.
+        if !meeting.segments.isEmpty, !files.isEmpty, AppSettings.identifySpeakers {
+            progress("Reconnaissance des intervenants…")
+            await SpeakerIdentifier.identify(meeting, files: files)
+            try? context.save()
+        }
         startSummary(meeting, context: context)
     }
 
@@ -459,6 +474,15 @@ enum MeetingProcessor {
             if (try? data.write(to: url, options: .atomic)) != nil { out.append((speaker: speakers[index], url: url)) }
         }
         return out
+    }
+
+    /// Refait la séparation des voix et la proposition de noms à partir de l'audio sauvegardé.
+    static func reidentifySpeakers(_ meeting: Meeting, context: ModelContext) async {
+        let files = audioFiles(of: meeting)
+        guard !files.isEmpty else { return }
+        await SpeakerIdentifier.identify(meeting, files: files)
+        try? context.save()
+        files.forEach { try? FileManager.default.removeItem(at: $0.url) }
     }
 
     /// Nouvelle transcription (ex. mauvaise langue choisie au départ).

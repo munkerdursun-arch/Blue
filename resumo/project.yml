@@ -30,6 +30,11 @@ packages:
   WhisperKit:
     url: https://github.com/argmaxinc/WhisperKit
     from: 0.9.0
+  # Séparation des voix (qui parle quand), sur l'appareil, Neural Engine.
+  # Licence Apache 2.0 ; modèle pyannote (CC BY 4.0) téléchargé une fois.
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio
+    from: 0.18.0
 
 settings:
   base:
@@ -56,6 +61,7 @@ targets:
       - SharedKit
     dependencies:
       - package: WhisperKit
+      - package: FluidAudio
       - target: ResumoWidgets
     info:
       path: iOS/Info.plist
@@ -112,6 +118,7 @@ targets:
       - SharedKit
     dependencies:
       - package: WhisperKit
+      - package: FluidAudio
     info:
       path: Mac/Info.plist
       properties:

@@ -283,4 +283,48 @@ enum Summarizer {
         let response = try await session.respond(to: text, options: GenerationOptions(temperature: 0.1))
         return response.content.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    // MARK: - Noms des intervenants
+
+    @Generable
+    struct SpeakerGuess {
+        @Guide(description: "Étiquette exacte de l'intervenant, telle qu'elle apparaît dans la transcription (ex. Intervenant 2)")
+        var label: String
+        @Guide(description: "Prénom (ou prénom et nom) de cette personne s'il est clairement établi, sinon une chaîne vide")
+        var name: String
+    }
+
+    @Generable
+    struct SpeakerGuesses {
+        @Guide(description: "Une entrée par étiquette de la liste demandée")
+        var speakers: [SpeakerGuess]
+    }
+
+    /// Propose un nom pour chaque voix (« Intervenant 2 » → « Marc ») d'après la
+    /// conversation et la liste des invités. Renvoie [étiquette: nom] (nom vide = inconnu).
+    static func guessSpeakerNames(transcript: String, labels: [String], attendees: String) async throws -> [String: String] {
+        if let reason = unavailableReason { throw ResumoError.aiUnavailable(reason) }
+        let session = LanguageModelSession(instructions: """
+            Tu identifies les personnes qui parlent dans une transcription de réunion.
+            Chaque réplique commence par l'étiquette de l'intervenant (ex. « Intervenant 2 : … »).
+            Donne un nom à une étiquette seulement si c'est clairement établi : la personne se présente
+            (« je suis Marc », « ici Julie »), ou quelqu'un s'adresse à elle par son prénom et c'est elle
+            qui répond juste après, ou un seul invité prévu peut correspondre.
+            Ne donne jamais le même nom à deux étiquettes. Dans le doute, laisse le nom vide. N'invente rien.
+            """)
+        let prompt = """
+            Étiquettes à identifier : \(labels.joined(separator: ", "))
+            Invités prévus : \(attendees.isEmpty ? "inconnus" : attendees)
+
+            Transcription :
+            \(transcript)
+            """
+        let response = try await session.respond(to: prompt, generating: SpeakerGuesses.self,
+                                                 options: GenerationOptions(temperature: 0))
+        var out: [String: String] = [:]
+        for guess in response.content.speakers {
+            out[guess.label.trimmingCharacters(in: .whitespacesAndNewlines)] = guess.name
+        }
+        return out
+    }
 }

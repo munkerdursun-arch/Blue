@@ -1,6 +1,9 @@
 import SwiftData
 import SwiftUI
 import Translation
+#if os(macOS)
+import AppKit
+#endif
 
 /// Fiche d'une note : en-tête (catégorie, dossier, tags, favori), puis onglets
 /// Résumé · Transcription · Formats · Traduction, et lecteur audio flottant.
@@ -11,7 +14,7 @@ struct NoteDetailView: View {
     @Query(sort: \Folder.sortIndex) private var folders: [Folder]
 
     enum Tab: String, CaseIterable {
-        case summary = "Résumé", transcript = "Transcription", formats = "Formats", translation = "Traduction"
+        case summary = "Résumé", transcript = "Transcription", people = "Participants", formats = "Formats", translation = "Traduction"
     }
     @State private var tab: Tab = .summary
     @State private var player = AudioPlayer()
@@ -39,6 +42,7 @@ struct NoteDetailView: View {
                 switch tab {
                 case .summary: summaryTab
                 case .transcript: transcriptTab
+                case .people: peopleTab
                 case .formats: FormatsGrid(meeting: meeting) { openFormat = $0 }
                 case .translation: translationTab
                 }
@@ -189,6 +193,21 @@ struct NoteDetailView: View {
             Banner(text: meeting.errorMessage, systemImage: "exclamationmark.triangle")
         }
         if let errorText { Banner(text: errorText, systemImage: "exclamationmark.triangle") }
+        #if os(macOS)
+        if !meeting.screenRecordingPath.isEmpty {
+            let video = URL(fileURLWithPath: meeting.screenRecordingPath)
+            if FileManager.default.fileExists(atPath: video.path) {
+                HStack(spacing: 10) {
+                    Image(systemName: "rectangle.dashed.badge.record").foregroundStyle(Theme.accent)
+                    Text("Vidéo de l'écran").font(.callout.weight(.semibold))
+                    Spacer()
+                    Button("Regarder") { NSWorkspace.shared.open(video) }
+                    Button("Afficher dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([video]) }
+                }
+                .card(padding: 12)
+            }
+        }
+        #endif
         if let working {
             HStack(spacing: 8) { ProgressView().controlSize(.small); Text(working) }
                 .font(.callout).card(padding: 12)
@@ -202,7 +221,7 @@ struct NoteDetailView: View {
                     Text(item.rawValue)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.6)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
                         .foregroundStyle(tab == item ? .white : .primary)
@@ -357,6 +376,116 @@ struct NoteDetailView: View {
             }
             .card(padding: 10)
         }
+    }
+
+    // MARK: - Participants
+
+    @ViewBuilder private var peopleTab: some View {
+        let speakers = meeting.speakers
+        let total = max(1, speakers.reduce(0.0) { $0 + meeting.speakingStats(for: $1).seconds })
+        VStack(alignment: .leading, spacing: 12) {
+            if speakers.isEmpty {
+                Text(meeting.status == .processing ? "Reconnaissance des intervenants en cours…" : "Aucune parole transcrite.")
+                    .foregroundStyle(.secondary).card()
+            } else {
+                ForEach(speakers, id: \.self) { speaker in
+                    personCard(speaker, total: total, others: speakers.filter { $0 != speaker })
+                }
+            }
+
+            if !meeting.attendeeNames.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Invités du calendrier", systemImage: "calendar").font(.headline)
+                    Text(meeting.attendeeNames.joined(separator: " · ")).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
+            }
+
+            Button {
+                Task {
+                    working = "Reconnaissance des voix…"
+                    errorText = nil
+                    await MeetingProcessor.reidentifySpeakers(meeting, context: context)
+                    working = nil
+                }
+            } label: { Label("Refaire la reconnaissance des voix", systemImage: "person.wave.2") }
+                .buttonStyle(.bordered)
+                .disabled(working != nil || meeting.micAudio == nil || meeting.segments.isEmpty)
+
+            Text("Les voix sont séparées sur l'appareil (aucun envoi). L'IA propose un nom quand une personne se présente ou est appelée par son prénom ; vérifie et corrige si besoin. Donner à une voix le nom d'une autre les fusionne.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func personCard(_ speaker: String, total: Double, others: [String]) -> some View {
+        let stats = meeting.speakingStats(for: speaker)
+        let share = stats.seconds / total
+        let suggested = meeting.aiSpeakerNames.contains(speaker)
+        let first = meeting.segments.first { $0.speaker == speaker }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Text(initials(of: speaker))
+                    .font(.headline).foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(color(for: speaker), in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(speaker).font(.headline)
+                        if suggested {
+                            Label("Proposé par l'IA", systemImage: "sparkles")
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Theme.accentSoft, in: Capsule())
+                        }
+                    }
+                    Text("\(TimeFormat.clock(stats.seconds)) de parole · \(Int((share * 100).rounded())) % · \(stats.turns) intervention\(stats.turns > 1 ? "s" : "")")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            ProgressView(value: share).tint(color(for: speaker))
+            HStack(spacing: 8) {
+                if let first {
+                    Button { player.seek(to: first.start, play: true) } label: { Label("Écouter", systemImage: "play.fill") }
+                }
+                Button { newSpeakerName = speaker; renamingSpeaker = speaker } label: { Label("Renommer", systemImage: "pencil") }
+                if suggested {
+                    Button {
+                        meeting.aiSpeakerNames = meeting.aiSpeakerNames.filter { $0 != speaker }
+                        save()
+                    } label: { Label("Confirmer", systemImage: "checkmark") }
+                }
+                if !meeting.attendeeNames.isEmpty || !others.isEmpty {
+                    Menu {
+                        if !meeting.attendeeNames.isEmpty {
+                            Section("C'est…") {
+                                ForEach(meeting.attendeeNames.filter { $0 != speaker }, id: \.self) { name in
+                                    Button(name) { meeting.renameSpeaker(speaker, to: name); save() }
+                                }
+                            }
+                        }
+                        if !others.isEmpty {
+                            Section("Même personne que…") {
+                                ForEach(others, id: \.self) { other in
+                                    Button(other) { meeting.renameSpeaker(speaker, to: other); save() }
+                                }
+                            }
+                        }
+                    } label: { Label("Attribuer", systemImage: "person.crop.circle.badge.checkmark") }
+                        .menuStyle(.button)
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .card()
+    }
+
+    private func initials(of name: String) -> String {
+        if let number = name.split(separator: " ").last, name.hasPrefix("Intervenant"), Int(number) != nil { return String(number) }
+        let letters = name.split(separator: " ").prefix(2).compactMap { $0.first }
+        return letters.isEmpty ? "?" : String(letters).uppercased()
     }
 
     // MARK: - Traduction

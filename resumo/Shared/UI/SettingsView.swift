@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// Réglages communs iPhone et Mac.
 struct SettingsView: View {
@@ -14,6 +17,11 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.meetingDetection) private var meetingDetection = true
     @AppStorage(SettingsKey.autoReminders) private var autoReminders = true
     @AppStorage(SettingsKey.autoOrganize) private var autoOrganize = true
+    @AppStorage(SettingsKey.identifySpeakers) private var identifySpeakers = true
+    @AppStorage(SettingsKey.recordScreen) private var recordScreen = true
+    #if os(macOS)
+    @State private var screenPermission = SystemAudioSource.hasPermission
+    #endif
     @State private var remindersDenied = false
 
     @State private var engineStatus: [MeetingLanguage: Bool] = [:]
@@ -38,9 +46,35 @@ struct SettingsView: View {
                             await CalendarService.shared.scheduleReminders()
                         }
                     }
+                Toggle("Reconnaître les intervenants (qui parle)", isOn: $identifySpeakers)
                 #if os(macOS)
                 Toggle("Capturer aussi le son des visios (Zoom, Teams, Meet…)", isOn: $captureSystemAudio)
+                Toggle("Enregistrer aussi la vidéo de l'écran", isOn: $recordScreen)
+                    .disabled(!captureSystemAudio)
                 Toggle("Proposer d'enregistrer quand une visio démarre", isOn: $meetingDetection)
+                if captureSystemAudio {
+                    HStack {
+                        if screenPermission {
+                            Label("Autorisation écran et son : accordée", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                        } else {
+                            Label("Autorisation écran et son : manquante", systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                            Spacer()
+                            Button("Autoriser…") {
+                                SystemAudioSource.requestPermission()
+                                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                            }
+                        }
+                    }
+                    .font(.callout)
+                    if !screenPermission {
+                        Text("Active Résumo dans la liste, puis quitte et rouvre Résumo : macOS ne prend l'autorisation en compte qu'au redémarrage de l'appli. Si Résumo y figure déjà, retire-le (–) puis ajoute-le de nouveau : une ancienne version de l'appli a pu laisser une autorisation périmée.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 #endif
             }
 
@@ -106,6 +140,9 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .task {
+            #if os(macOS)
+            screenPermission = SystemAudioSource.hasPermission
+            #endif
             for lang in MeetingLanguage.allCases where lang != .auto {
                 if let locale = lang.appleLocale { engineStatus[lang] = await SpeechSupport.appleSupports(locale) }
             }

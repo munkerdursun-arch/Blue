@@ -54,6 +54,10 @@ final class Meeting {
     var highlightsJSON: String = "[]"
     /// Textes générés par « Transformer en… » : [NoteFormat.rawValue: texte].
     var formatsJSON: String = "{}"
+    /// Noms d'intervenants proposés par l'IA (pas encore confirmés par l'utilisateur).
+    var aiSpeakerNamesJSON: String = "[]"
+    /// Mac : chemin de la vidéo de l'écran (fichier local, non synchronisé).
+    var screenRecordingPath: String = ""
 
     /// Audio compressé (AAC). Stocké hors de la base et synchronisé en pièce jointe iCloud.
     @Attribute(.externalStorage) var micAudio: Data?
@@ -148,8 +152,9 @@ final class Meeting {
         return seen
     }
 
-    /// Renomme un intervenant partout dans la transcription.
-    func renameSpeaker(_ old: String, to new: String) {
+    /// Renomme un intervenant partout dans la transcription. Donner le nom d'un autre
+    /// intervenant fusionne les deux. Un nom choisi à la main n'est plus « proposé par l'IA ».
+    func renameSpeaker(_ old: String, to new: String, byAI: Bool = false) {
         let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != old else { return }
         segments = segments.map { seg in
@@ -157,6 +162,38 @@ final class Meeting {
             if s.speaker == old { s.speaker = trimmed }
             return s
         }
+        var ai = aiSpeakerNames.filter { $0 != old && $0 != trimmed }
+        if byAI { ai.append(trimmed) }
+        aiSpeakerNames = ai
+        // Les responsables des tâches suivent le nouveau nom.
+        actionItems = actionItems.map { item in
+            var i = item
+            if i.owner == old { i.owner = trimmed }
+            return i
+        }
+    }
+
+    var aiSpeakerNames: [String] {
+        get { JSONCoding.decode(aiSpeakerNamesJSON) ?? [] }
+        set { aiSpeakerNamesJSON = JSONCoding.encode(newValue) }
+    }
+
+    /// Statistiques de parole d'un intervenant : durée (s) et nombre d'interventions.
+    func speakingStats(for speaker: String) -> (seconds: Double, turns: Int) {
+        var seconds = 0.0, turns = 0, previous = ""
+        for s in segments {
+            if s.speaker == speaker {
+                seconds += max(0, s.end - s.start)
+                if previous != speaker { turns += 1 }
+            }
+            previous = s.speaker
+        }
+        return (seconds, turns)
+    }
+
+    /// Invités du calendrier (liste séparée par des virgules).
+    var attendeeNames: [String] {
+        attendees.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
     /// Transcription horodatée, utilisée comme entrée de l'IA.

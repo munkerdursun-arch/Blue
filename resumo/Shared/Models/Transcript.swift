@@ -7,6 +7,8 @@ struct TranscriptSegment: Codable, Hashable, Identifiable, Sendable {
     var end: Double
     var text: String
     var speaker: String
+    /// Piste d'origine (0 = micro, 1 = son du Mac), pour refaire la séparation des voix.
+    var source: Int? = nil
 }
 
 /// Une tâche extraite par l'IA (ou ajoutée à la main).
