@@ -13,8 +13,12 @@ final class MicSource: AudioSource {
     private var writer: AVAudioFile?
     private var interruptionObserver: NSObjectProtocol?
 
-    init(speaker: String) {
+    /// Annulation d'écho (Mac) : retire du micro le son qui sort des haut-parleurs.
+    private let echoCancellation: Bool
+
+    init(speaker: String, echoCancellation: Bool = false) {
         self.speaker = speaker
+        self.echoCancellation = echoCancellation
     }
 
     func start(fileURL: URL) async throws {
@@ -27,6 +31,19 @@ final class MicSource: AudioSource {
         #endif
 
         let input = engine.inputNode
+        #if os(macOS)
+        if echoCancellation {
+            do {
+                try input.setVoiceProcessingEnabled(true)
+                // Ne pas baisser le volume des autres applis (la visio reste audible).
+                input.voiceProcessingOtherAudioDuckingConfiguration =
+                    AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
+                _ = engine.mainMixerNode   // le traitement de la voix exige une sortie dans le graphe
+            } catch {
+                print("Résumo : annulation d'écho indisponible : \(error)")
+            }
+        }
+        #endif
         let inputFormat = input.outputFormat(forBus: 0)
         guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw ResumoError.noMicrophone }
         guard let mono = AudioFiles.monoFormat(sampleRate: inputFormat.sampleRate) else { throw ResumoError.audioFormat }
@@ -34,7 +51,7 @@ final class MicSource: AudioSource {
         writer = try AudioFiles.makeWriter(url: fileURL, format: mono)
 
         input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { [weak self] buffer, _ in
-            guard let self, let monoBuffer = try? self.converter.convert(buffer, to: mono) else { return }
+            guard let self, let monoBuffer = try? self.converter.convert(Self.firstChannel(of: buffer, as: mono), to: mono) else { return }
             if self.isPaused {
                 self.onLevel?(0)
                 return
@@ -45,6 +62,20 @@ final class MicSource: AudioSource {
         }
         engine.prepare()
         try engine.start()
+    }
+
+    /// Avec l'annulation d'écho, macOS peut fournir plusieurs canaux (dont des canaux
+    /// techniques) : on garde le premier, qui porte la voix traitée.
+    private static func firstChannel(of buffer: AVAudioPCMBuffer, as mono: AVAudioFormat) -> AVAudioPCMBuffer {
+        guard buffer.format.channelCount > 2, !buffer.format.isInterleaved,
+              buffer.format.commonFormat == .pcmFormatFloat32,
+              buffer.format.sampleRate == mono.sampleRate,
+              let source = buffer.floatChannelData?[0],
+              let out = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: buffer.frameLength),
+              let target = out.floatChannelData?[0] else { return buffer }
+        out.frameLength = buffer.frameLength
+        target.update(from: source, count: Int(buffer.frameLength))
+        return out
     }
 
     func stop() async {

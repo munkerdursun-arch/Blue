@@ -42,6 +42,18 @@ final class RecordingController {
     private(set) var highlights: [Double] = []
     /// Type choisi avant ou pendant l'enregistrement (nil = laisser l'IA décider).
     var category: NoteCategory?
+    /// Participants (nom + rôle) saisis avant l'enregistrement, modifiables pendant.
+    var participants: [Participant] = []
+    /// true si la vidéo de l'écran est enregistrée (Mac, choisi avant de démarrer).
+    private(set) var isRecordingScreen = false
+    /// Affiche l'écran de préparation (participants, vidéo de l'écran) avant de démarrer.
+    var showSetup = false
+
+    /// Ouvre l'écran de préparation ; l'enregistrement démarre depuis celui-ci.
+    func requestSetup() {
+        guard phase == .idle else { return }
+        showSetup = true
+    }
 
     var isBusy: Bool { phase != .idle }
     var isRecording: Bool { phase == .recording }
@@ -57,7 +69,8 @@ final class RecordingController {
 
     // MARK: - Démarrer
 
-    func start(title: String = "", attendees: String = "", calendarEventID: String = "", language: MeetingLanguage? = nil) async {
+    func start(title: String = "", attendees: String = "", calendarEventID: String = "", language: MeetingLanguage? = nil,
+               participants: [Participant] = [], recordScreen: Bool = false) async {
         guard phase == .idle else { return }
         if DictationController.shared.isRecording { await DictationController.shared.stop() }
         phase = .starting
@@ -79,6 +92,12 @@ final class RecordingController {
         self.title = title
         self.attendees = attendees
         self.calendarEventID = calendarEventID
+        // Sans saisie, les invités du calendrier deviennent les participants (sans rôle).
+        self.participants = participants.isEmpty
+            ? attendees.split(separator: ",").map { Participant(name: $0.trimmingCharacters(in: .whitespaces)) }
+                .filter { !$0.name.isEmpty }
+            : participants
+        showSetup = false
         self.language = language ?? AppSettings.meetingLanguage
         liveSegments = []
         volatileText = [:]
@@ -93,10 +112,13 @@ final class RecordingController {
         workDir = dir
 
         var candidates: [AudioSource] = []
+        isRecordingScreen = false
         #if os(macOS)
-        candidates.append(MicSource(speaker: "Moi"))
-        if AppSettings.captureSystemAudio {
-            candidates.append(SystemAudioSource(speaker: "Participants", recordScreen: AppSettings.recordScreen))
+        // Annulation d'écho sur le micro quand le son du Mac est capturé : sinon le micro
+        // réentend les haut-parleurs et le son des visios apparaît en double (écho).
+        candidates.append(MicSource(speaker: "Moi", echoCancellation: AppSettings.captureSystemAudio || recordScreen))
+        if AppSettings.captureSystemAudio || recordScreen {
+            candidates.append(SystemAudioSource(speaker: "Participants", recordScreen: recordScreen))
         }
         #else
         candidates.append(MicSource(speaker: "Intervenant"))
@@ -140,6 +162,9 @@ final class RecordingController {
             }
         }
 
+        #if os(macOS)
+        isRecordingScreen = sources.contains { ($0 as? SystemAudioSource)?.videoURL != nil }
+        #endif
         startDate = Date()
         phase = .recording
         #if os(iOS)
@@ -221,11 +246,11 @@ final class RecordingController {
         meeting.micAudio = files.first.flatMap { try? Data(contentsOf: $0.url) }
         if files.count > 1 { meeting.systemAudio = try? Data(contentsOf: files[1].url) }
         #if os(macOS)
-        if let video = sources.compactMap({ ($0 as? SystemAudioSource)?.videoURL }).first,
-           FileManager.default.fileExists(atPath: video.path) {
-            meeting.screenRecordingPath = video.path
-        }
+        let screenSource = sources.compactMap { $0 as? SystemAudioSource }.first { $0.videoURL != nil }
+        if let video = screenSource?.videoURL { meeting.screenRecordingPath = video.path }
         #endif
+        meeting.participants = participants
+        if participants.isEmpty { meeting.attendees = attendees }
         let provisional = liveSegments.sorted { $0.start < $1.start }
         meeting.segments = provisional
         meeting.status = .processing
@@ -257,6 +282,13 @@ final class RecordingController {
             await MeetingProcessor.process(meeting, files: files,
                                            liveSegments: live ? segments : nil,
                                            context: context) { _ in }
+            #if os(macOS)
+            // Vidéo de l'écran : on y ajoute ta voix (micro sans écho) au son du Mac.
+            if let screenSource, let video = screenSource.videoURL, let mic = files.first?.url {
+                await screenSource.waitForVideo()
+                await ScreenVideoMixer.addMicrophone(to: video, micURL: mic)
+            }
+            #endif
             if let workDir { try? FileManager.default.removeItem(at: workDir) }
         }
     }
@@ -284,6 +316,7 @@ final class RecordingController {
         pauseStartedAt = nil
         pausedTotal = 0
         category = nil
+        isRecordingScreen = false
     }
 
     static func defaultTitle(for date: Date) -> String {
@@ -416,7 +449,7 @@ enum MeetingProcessor {
         let context = ModelStore.shared.mainContext
         let folders = (try? context.fetch(FetchDescriptor<Folder>())) ?? []
         let result = try await Summarizer.summarize(transcript: meeting.transcriptForAI,
-                                                    attendees: meeting.attendees,
+                                                    attendees: meeting.participantsDescription,
                                                     outputLanguage: AppSettings.summaryLanguage,
                                                     recordedAt: meeting.createdAt,
                                                     folderNames: folders.map(\.name))

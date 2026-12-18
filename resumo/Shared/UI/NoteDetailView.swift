@@ -395,8 +395,18 @@ struct NoteDetailView: View {
 
             if !meeting.attendeeNames.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("Invités du calendrier", systemImage: "calendar").font(.headline)
-                    Text(meeting.attendeeNames.joined(separator: " · ")).foregroundStyle(.secondary)
+                    Label("Participants prévus", systemImage: "person.2").font(.headline)
+                    let people = meeting.participants
+                    if people.isEmpty {
+                        Text(meeting.attendeeNames.joined(separator: " · ")).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(people) { person in
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(person.name).font(.body.weight(.semibold))
+                                if !person.role.isEmpty { Text(person.role).foregroundStyle(.secondary) }
+                            }
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .card()
@@ -439,6 +449,8 @@ struct NoteDetailView: View {
                                 .background(Theme.accentSoft, in: Capsule())
                         }
                     }
+                    let role = meeting.role(of: speaker)
+                    if !role.isEmpty { Text(role).font(.subheadline).foregroundStyle(.secondary) }
                     Text("\(TimeFormat.clock(stats.seconds)) de parole · \(Int((share * 100).rounded())) % · \(stats.turns) intervention\(stats.turns > 1 ? "s" : "")")
                         .font(.caption).foregroundStyle(.secondary)
                 }

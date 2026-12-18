@@ -19,6 +19,7 @@ final class SystemAudioSource: NSObject, AudioSource, SCStreamOutput, SCStreamDe
 
     private var stream: SCStream?
     private var recording: SCRecordingOutput?
+    private var videoDone = false
     private var writer: AVAudioFile?
     private var fileURL: URL?
     private let converter = BufferConverter()
@@ -66,7 +67,8 @@ final class SystemAudioSource: NSObject, AudioSource, SCStreamOutput, SCStreamDe
             config.height = Int(Double(display.height) * 2 * scale) / 2 * 2
             config.minimumFrameInterval = CMTime(value: 1, timescale: 10)
             config.showsCursor = true
-            config.captureMicrophone = true   // ta voix aussi dans la vidéo
+            // Pas de micro ici (il contiendrait l'écho des haut-parleurs) : ta voix, sans
+            // écho, est ajoutée à la vidéo après l'enregistrement.
         } else {
             // Pas de vidéo : image réduite au minimum, on n'en fait rien.
             config.width = 2
@@ -110,6 +112,18 @@ final class SystemAudioSource: NSObject, AudioSource, SCStreamOutput, SCStreamDe
 
     func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: Error) {
         print("Résumo : enregistrement vidéo interrompu : \(error)")
+        videoDone = true
+    }
+
+    func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
+        videoDone = true
+    }
+
+    /// Attend que le fichier vidéo soit refermé (15 s au plus).
+    func waitForVideo() async {
+        for _ in 0..<75 where !videoDone {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
     }
 
     func stop() async {

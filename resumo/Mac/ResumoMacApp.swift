@@ -14,7 +14,7 @@ struct ResumoMacApp: App {
         .modelContainer(ModelStore.shared)
         .commands {
             CommandGroup(after: .newItem) {
-                Button("Nouvel enregistrement") { Task { await RecordingController.shared.start() } }
+                Button("Nouvel enregistrement") { RecordingController.shared.requestSetup() }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                 Button("Arrêter l'enregistrement") { Task { await RecordingController.shared.stop() } }
                     .keyboardShortcut(".", modifiers: [.command])
@@ -130,11 +130,14 @@ struct MacRootView: View {
                     Button { Task { await recorder.stop() } } label: { Label("Terminer", systemImage: "stop.circle.fill") }
                         .tint(.red)
                 } else {
-                    Button { Task { await recorder.start() } } label: { Label("Enregistrer", systemImage: "record.circle") }
+                    Button { recorder.requestSetup() } label: { Label("Enregistrer", systemImage: "record.circle") }
                         .buttonStyle(.borderedProminent)
                         .disabled(recorder.isBusy)
                 }
             }
+        }
+        .sheet(isPresented: Binding(get: { recorder.showSetup }, set: { recorder.showSetup = $0 })) {
+            RecordingSetupView()
         }
         .onChange(of: recorder.isBusy) { _, busy in
             if !busy, let id = recorder.lastMeetingID, let meeting = meetings.first(where: { $0.id == id }) {
@@ -277,7 +280,11 @@ struct MenuBarContent: View {
             case .processing, .starting:
                 HStack { ProgressView().controlSize(.small); Text(stepText(step: recorder.phase)) }
             case .idle:
-                Button { Task { await recorder.start() } } label: {
+                Button {
+                    openWindow(id: "main")
+                    NSApp.activate(ignoringOtherApps: true)
+                    recorder.requestSetup()
+                } label: {
                     Label("Enregistrer une réunion", systemImage: "record.circle").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)

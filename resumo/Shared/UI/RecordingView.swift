@@ -12,6 +12,7 @@ struct RecordingView: View {
             VStack(spacing: 18) {
                 topBar
                 timer
+                LiveParticipantsBoard()
                 Waveform(levels: controller.levels, paused: controller.isPaused || !controller.isRecording)
                     .frame(height: 70)
                 TextField("", text: $controller.title, prompt: Text("Titre (facultatif)").foregroundStyle(.white.opacity(0.6)))
@@ -54,6 +55,12 @@ struct RecordingView: View {
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(.white.opacity(0.15), in: Capsule())
             Spacer()
+            if controller.isRecordingScreen {
+                Label("Écran", systemImage: "rectangle.dashed.badge.record")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Theme.record.opacity(0.85), in: Capsule())
+            }
             Text("\(controller.language.flag)").font(.title3)
         }
         .foregroundStyle(.white)
@@ -71,7 +78,7 @@ struct RecordingView: View {
     private var timer: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
             Text(TimeFormat.clock(controller.elapsed(at: context.date)))
-                .font(.system(size: 56, weight: .bold, design: .rounded).monospacedDigit())
+                .font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
                 .foregroundStyle(.white)
                 .contentTransition(.numericText())
         }

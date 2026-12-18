@@ -53,7 +53,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             if tab != .settings && tab != .assistant {
                 RecordPill(importing: importing,
-                           onRecord: { Task { await recorder.start() } },
+                           onRecord: { recorder.requestSetup() },
                            onImport: { showImporter = true })
                     .padding(.bottom, 62)
                     .disabled(recorder.isBusy || importing)
@@ -62,6 +62,9 @@ struct RootView: View {
         }
         .animation(.snappy, value: tab)
         .task { await MeetingProcessor.recoverInterrupted(context: ModelStore.shared.mainContext) }
+        .sheet(isPresented: Binding(get: { recorder.showSetup }, set: { recorder.showSetup = $0 })) {
+            RecordingSetupView()
+        }
         .fullScreenCover(isPresented: Binding(get: { recorder.isBusy }, set: { _ in })) {
             RecordingView()
         }

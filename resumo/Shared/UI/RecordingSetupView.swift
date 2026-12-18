@@ -1,0 +1,282 @@
+import SwiftData
+import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
+
+/// Avant d'enregistrer : titre, participants et leur rôle, et (sur Mac) le choix
+/// d'enregistrer aussi la vidéo de l'écran. Rempli d'après la réunion du calendrier en cours.
+struct RecordingSetupView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
+
+    @State private var title = ""
+    @State private var participants: [Participant] = []
+    @State private var calendarEventID = ""
+    @State private var newName = ""
+    @State private var newRole = ""
+    @State private var recordScreen = false
+    #if os(macOS)
+    @State private var screenPermission = SystemAudioSource.hasPermission
+    #endif
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    TextField("Titre de la réunion (facultatif)", text: $title)
+                        .font(.title2.weight(.semibold))
+                        .textFieldStyle(.plain)
+                        .padding(14)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+
+                    participantsSection
+                    #if os(macOS)
+                    screenSection
+                    #endif
+                }
+                .padding()
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+            }
+            .themedBackground()
+            .navigationTitle("Nouvel enregistrement")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+            }
+            .safeAreaInset(edge: .bottom) { startButton }
+        }
+        .onAppear(perform: prefill)
+        #if os(macOS)
+        .frame(minWidth: 560, minHeight: 620)
+        #endif
+    }
+
+    // MARK: - Participants
+
+    private var participantsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Participants", systemImage: "person.2.fill").font(.headline)
+
+            ForEach($participants) { $person in
+                HStack(spacing: 12) {
+                    Text(initials(person.name))
+                        .font(.headline).foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(Theme.accent, in: Circle())
+                    VStack(alignment: .leading, spacing: 4) {
+                        TextField("Nom", text: $person.name)
+                            .font(.title3.weight(.bold)).textFieldStyle(.plain)
+                        TextField("Rôle (ex. Directrice financière)", text: $person.role)
+                            .font(.callout).foregroundStyle(.secondary).textFieldStyle(.plain)
+                    }
+                    Button { participants.removeAll { $0.id == person.id } } label: {
+                        Image(systemName: "minus.circle.fill").font(.title3).foregroundStyle(.red)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Retirer")
+                }
+                .padding(12)
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+            }
+
+            // Ajout
+            HStack(spacing: 10) {
+                VStack(spacing: 6) {
+                    TextField("Nom", text: $newName).textFieldStyle(.roundedBorder)
+                        .onSubmit(add)
+                    TextField("Rôle", text: $newRole).textFieldStyle(.roundedBorder)
+                        .onSubmit(add)
+                }
+                Button(action: add) { Image(systemName: "plus.circle.fill").font(.title) }
+                    .buttonStyle(.plain).foregroundStyle(Theme.accent)
+                    .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+
+            // Personnes déjà rencontrées
+            let suggestions = recentPeople.filter { p in !participants.contains { $0.name.caseInsensitiveCompare(p.name) == .orderedSame } }
+            if !suggestions.isEmpty {
+                Text("Déjà rencontrés").font(.caption).foregroundStyle(.secondary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(suggestions) { person in
+                            Button { participants.append(Participant(name: person.name, role: person.role)) } label: {
+                                Text(person.role.isEmpty ? person.name : "\(person.name) · \(person.role)")
+                                    .font(.callout)
+                                    .padding(.horizontal, 12).padding(.vertical, 7)
+                                    .background(Theme.accentSoft, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            Text("Les noms et rôles s'affichent en grand pendant l'enregistrement et aident l'IA à reconnaître qui parle.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: - Vidéo de l'écran (Mac)
+
+    #if os(macOS)
+    private var screenSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: $recordScreen) {
+                Label("Enregistrer aussi l'écran (vidéo)", systemImage: "rectangle.dashed.badge.record")
+                    .font(.headline)
+            }
+            .toggleStyle(.switch)
+            Text("Désactivé par défaut. La vidéo (avec le son des visios et ta voix) est enregistrée dans Vidéos › Résumo et reste sur ce Mac.")
+                .font(.caption).foregroundStyle(.secondary)
+            if recordScreen && !screenPermission {
+                HStack {
+                    Label("Autorisation d'enregistrer l'écran manquante", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange).font(.callout)
+                    Spacer()
+                    Button("Autoriser…") {
+                        SystemAudioSource.requestPermission()
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                }
+                Text("Après l'avoir activée, quitte et rouvre Résumo.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+    }
+    #endif
+
+    // MARK: - Démarrer
+
+    private var startButton: some View {
+        Button(action: start) {
+            Label("Démarrer l'enregistrement", systemImage: "record.circle.fill")
+                .font(.title3.weight(.bold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Theme.record)
+        .keyboardShortcut(.defaultAction)
+        .padding()
+        .background(.bar)
+    }
+
+    private func start() {
+        add()
+        let people = participants.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
+        let title = title
+        let eventID = calendarEventID
+        let screen = recordScreen
+        dismiss()
+        Task {
+            await RecordingController.shared.start(title: title,
+                                                   attendees: people.map(\.description).joined(separator: ", "),
+                                                   calendarEventID: eventID,
+                                                   participants: people,
+                                                   recordScreen: screen)
+        }
+    }
+
+    // MARK: - Aides
+
+    private func add() {
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        participants.append(Participant(name: name, role: newRole.trimmingCharacters(in: .whitespacesAndNewlines)))
+        newName = ""
+        newRole = ""
+    }
+
+    private func prefill() {
+        guard participants.isEmpty, title.isEmpty, let event = CalendarService.shared.currentEvent() else { return }
+        title = event.title ?? ""
+        calendarEventID = event.eventIdentifier ?? ""
+        let known = recentPeople
+        participants = CalendarService.attendees(of: event)
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .map { name in Participant(name: name, role: known.first { $0.name == name }?.role ?? "") }
+    }
+
+    /// Personnes des réunions passées (les plus fréquentes d'abord), avec leur dernier rôle.
+    private var recentPeople: [Participant] {
+        var count: [String: Int] = [:]
+        var latest: [String: Participant] = [:]
+        for meeting in meetings.prefix(60) {
+            for person in meeting.participants {
+                count[person.name, default: 0] += 1
+                if latest[person.name] == nil { latest[person.name] = person }
+            }
+        }
+        return count.sorted { $0.value > $1.value }.prefix(10).compactMap { latest[$0.key] }
+    }
+
+    private func initials(_ name: String) -> String {
+        let letters = name.split(separator: " ").prefix(2).compactMap { $0.first }
+        return letters.isEmpty ? "?" : String(letters).uppercased()
+    }
+}
+
+/// Participants affichés en grand pendant l'enregistrement.
+struct LiveParticipantsBoard: View {
+    @Bindable var controller = RecordingController.shared
+    @State private var adding = false
+    @State private var name = ""
+    @State private var role = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if controller.participants.isEmpty {
+                Button { adding = true } label: {
+                    Label("Ajouter les participants", systemImage: "person.badge.plus")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+                }
+                .buttonStyle(.plain)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 10)], spacing: 10) {
+                    ForEach(controller.participants) { person in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(person.name)
+                                .font(.title2.weight(.bold))
+                                .lineLimit(1).minimumScaleFactor(0.6)
+                            if !person.role.isEmpty {
+                                Text(person.role)
+                                    .font(.headline)
+                                    .foregroundStyle(.white.opacity(0.75))
+                                    .lineLimit(2).minimumScaleFactor(0.7)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                        .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 18))
+                    }
+                    Button { adding = true } label: {
+                        Label("Ajouter", systemImage: "plus")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .alert("Ajouter un participant", isPresented: $adding) {
+            TextField("Nom", text: $name)
+            TextField("Rôle", text: $role)
+            Button("Ajouter") {
+                let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !n.isEmpty { controller.participants.append(Participant(name: n, role: role)) }
+                name = ""; role = ""
+            }
+            Button("Annuler", role: .cancel) { name = ""; role = "" }
+        }
+    }
+}

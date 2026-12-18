@@ -122,7 +122,7 @@ enum SpeakerIdentifier {
         }
 
         guard let guesses = try? await Summarizer.guessSpeakerNames(transcript: text, labels: labels,
-                                                                    attendees: meeting.attendees) else { return }
+                                                                    attendees: meeting.participantsDescription) else { return }
         var used = Set(meeting.speakers.map { $0.lowercased() })
         for label in labels {
             let name = (guesses[label] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

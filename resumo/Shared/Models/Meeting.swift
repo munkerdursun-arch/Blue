@@ -58,6 +58,8 @@ final class Meeting {
     var aiSpeakerNamesJSON: String = "[]"
     /// Mac : chemin de la vidéo de l'écran (fichier local, non synchronisé).
     var screenRecordingPath: String = ""
+    /// Participants saisis avant ou pendant l'enregistrement : [Participant] en JSON.
+    var participantsJSON: String = "[]"
 
     /// Audio compressé (AAC). Stocké hors de la base et synchronisé en pièce jointe iCloud.
     @Attribute(.externalStorage) var micAudio: Data?
@@ -193,7 +195,9 @@ final class Meeting {
 
     /// Invités du calendrier (liste séparée par des virgules).
     var attendeeNames: [String] {
-        attendees.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let known = participants.map(\.name)
+        if !known.isEmpty { return known }
+        return attendees.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
     /// Transcription horodatée, utilisée comme entrée de l'IA.
