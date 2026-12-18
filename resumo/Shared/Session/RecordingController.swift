@@ -31,6 +31,8 @@ final class RecordingController {
     /// false si la langue n'est pas gérée en direct (Whisper interviendra à la fin).
     private(set) var liveTranscription = true
     var lastError: String?
+    /// Raison pour laquelle un enregistrement n'a pas pu démarrer (affichée dans une alerte).
+    var startFailure: String?
     /// Réunion qui vient d'être créée (pour l'ouvrir automatiquement).
     private(set) var lastMeetingID: UUID?
     /// Niveaux sonores récents (0…1) pour l'onde animée.
@@ -78,6 +80,7 @@ final class RecordingController {
 
         guard await Permissions.microphone() else {
             lastError = ResumoError.microphoneDenied.localizedDescription
+            startFailure = lastError
             phase = .idle
             return
         }
@@ -155,6 +158,7 @@ final class RecordingController {
                 if index == 0 {
                     // Le micro est indispensable.
                     lastError = error.localizedDescription
+                    startFailure = "Le micro n'a pas pu démarrer : \(error.localizedDescription)"
                     await cancel()
                     return
                 }

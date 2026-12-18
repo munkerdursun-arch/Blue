@@ -172,6 +172,8 @@ struct RecordingSetupView: View {
         let screen = recordScreen
         dismiss()
         Task {
+            // Laisse la feuille se fermer avant d'ouvrir l'écran d'enregistrement.
+            try? await Task.sleep(nanoseconds: 450_000_000)
             await RecordingController.shared.start(title: title,
                                                    attendees: people.map(\.description).joined(separator: ", "),
                                                    calendarEventID: eventID,

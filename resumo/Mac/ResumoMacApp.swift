@@ -139,6 +139,12 @@ struct MacRootView: View {
         .sheet(isPresented: Binding(get: { recorder.showSetup }, set: { recorder.showSetup = $0 })) {
             RecordingSetupView()
         }
+        .alert("Enregistrement impossible",
+               isPresented: Binding(get: { recorder.startFailure != nil }, set: { if !$0 { recorder.startFailure = nil } })) {
+            Button("OK", role: .cancel) { recorder.startFailure = nil }
+        } message: {
+            Text(recorder.startFailure ?? "")
+        }
         .onChange(of: recorder.isBusy) { _, busy in
             if !busy, let id = recorder.lastMeetingID, let meeting = meetings.first(where: { $0.id == id }) {
                 section = .library

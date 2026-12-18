@@ -8,7 +8,7 @@ final class MicSource: AudioSource {
     var onLevel: ((Float) -> Void)?
     var isPaused = false
 
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
     private let converter = BufferConverter()
     private var writer: AVAudioFile?
     private var interruptionObserver: NSObjectProtocol?
@@ -30,6 +30,20 @@ final class MicSource: AudioSource {
         observeInterruptions()
         #endif
 
+        do {
+            try startEngine(fileURL: fileURL, echoCancellation: echoCancellation)
+        } catch where echoCancellation {
+            // L'annulation d'écho n'a pas pu démarrer : on repart sans elle plutôt
+            // que d'abandonner l'enregistrement.
+            print("Résumo : démarrage avec annulation d'écho impossible (\(error)), nouvel essai sans")
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            engine = AVAudioEngine()
+            try startEngine(fileURL: fileURL, echoCancellation: false)
+        }
+    }
+
+    private func startEngine(fileURL: URL, echoCancellation: Bool) throws {
         let input = engine.inputNode
         #if os(macOS)
         if echoCancellation {

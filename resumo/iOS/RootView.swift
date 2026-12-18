@@ -65,6 +65,12 @@ struct RootView: View {
         .sheet(isPresented: Binding(get: { recorder.showSetup }, set: { recorder.showSetup = $0 })) {
             RecordingSetupView()
         }
+        .alert("Enregistrement impossible",
+               isPresented: Binding(get: { recorder.startFailure != nil }, set: { if !$0 { recorder.startFailure = nil } })) {
+            Button("OK", role: .cancel) { recorder.startFailure = nil }
+        } message: {
+            Text(recorder.startFailure ?? "")
+        }
         .fullScreenCover(isPresented: Binding(get: { recorder.isBusy }, set: { _ in })) {
             RecordingView()
         }
