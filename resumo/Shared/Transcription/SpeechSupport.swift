@@ -42,6 +42,47 @@ enum SpeechSupport {
         )
     }
 
+    /// Découpe un résultat en morceaux courts, d'après l'horodatage de chaque mot : à chaque
+    /// pause de plus de 0,4 s et à chaque fin de phrase. Sans cela, une courte intervention
+    /// d'une autre personne resterait noyée dans une longue phrase attribuée à une seule voix.
+    /// Les morceaux consécutifs d'une même voix sont recollés après la reconnaissance des voix.
+    static func segments(from result: SpeechTranscriber.Result, speaker: String) -> [TranscriptSegment] {
+        var pieces: [TranscriptSegment] = []
+        var text = ""
+        var start: Double?
+        var end = 0.0
+
+        func flush() {
+            let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !clean.isEmpty, let s = start {
+                pieces.append(TranscriptSegment(start: s, end: max(end, s), text: clean, speaker: speaker))
+            }
+            text = ""
+            start = nil
+        }
+
+        for run in result.text.runs {
+            let piece = String(result.text[run.range].characters)
+            if let range = run.audioTimeRange {
+                let s = range.start.seconds
+                let e = (range.start + range.duration).seconds
+                if s.isFinite, e.isFinite {
+                    if start != nil, s - end > 0.4 { flush() }
+                    if start == nil { start = s }
+                    end = max(end, e)
+                }
+            }
+            text += piece
+            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            if let last = trimmed.last, ".?!…".contains(last), start != nil { flush() }
+        }
+        flush()
+
+        // Sans horodatage par mot : une seule phrase, comme avant.
+        if pieces.isEmpty, let whole = segment(from: result, speaker: speaker) { return [whole] }
+        return pieces
+    }
+
     static func segment(from result: SpeechTranscriber.Result, speaker: String) -> TranscriptSegment? {
         let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }

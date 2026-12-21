@@ -16,6 +16,11 @@ struct RecordingSetupView: View {
     @State private var newName = ""
     @State private var newRole = ""
     @State private var recordScreen = false
+    @AppStorage(SettingsKey.myName) private var myName = ""
+    #if os(macOS)
+    /// true = visio sur ce Mac (son des participants à distance capté) ; false = présentiel.
+    @AppStorage(SettingsKey.captureSystemAudio) private var remoteMeeting = true
+    #endif
     #if os(macOS)
     @State private var screenPermission = SystemAudioSource.hasPermission
     #endif
@@ -30,9 +35,12 @@ struct RecordingSetupView: View {
                         .padding(14)
                         .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
 
+                    #if os(macOS)
+                    modeSection
+                    #endif
                     participantsSection
                     #if os(macOS)
-                    screenSection
+                    if remoteMeeting { screenSection }
                     #endif
                 }
                 .padding()
@@ -52,11 +60,39 @@ struct RecordingSetupView: View {
         #endif
     }
 
+    // MARK: - Présentiel ou visio (Mac)
+
+    #if os(macOS)
+    private var modeSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("Type de réunion", selection: $remoteMeeting) {
+                Label("En présentiel", systemImage: "person.2.fill").tag(false)
+                Label("En visio sur ce Mac", systemImage: "video.fill").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            Text(remoteMeeting
+                 ? "Le son des participants à distance (Zoom, Teams, Meet…) est capté à part, et l'écho des haut-parleurs est supprimé. Un casque donne le meilleur résultat."
+                 : "Tout le monde est dans la pièce : le micro capte toutes les voix sans filtrage, pour bien entendre les personnes éloignées du Mac.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+    }
+    #endif
+
     // MARK: - Participants
 
     private var participantsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Participants", systemImage: "person.2.fill").font(.headline)
+
+            HStack {
+                Text("Ton prénom").foregroundStyle(.secondary)
+                TextField("ex. Camille", text: $myName).textFieldStyle(.roundedBorder)
+            }
+            Text("Ajoute ci-dessous les AUTRES personnes : Résumo saura combien de voix chercher et ne donnera que ces noms.")
+                .font(.caption).foregroundStyle(.secondary)
 
             ForEach($participants) { $person in
                 HStack(spacing: 12) {
@@ -169,7 +205,13 @@ struct RecordingSetupView: View {
         let people = participants.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
         let title = title
         let eventID = calendarEventID
+        #if os(macOS)
+        let remote: Bool? = remoteMeeting
+        let screen = remoteMeeting && recordScreen
+        #else
+        let remote: Bool? = nil
         let screen = recordScreen
+        #endif
         dismiss()
         Task {
             // Laisse la feuille se fermer avant d'ouvrir l'écran d'enregistrement.
@@ -178,7 +220,8 @@ struct RecordingSetupView: View {
                                                    attendees: people.map(\.description).joined(separator: ", "),
                                                    calendarEventID: eventID,
                                                    participants: people,
-                                                   recordScreen: screen)
+                                                   recordScreen: screen,
+                                                   captureSystemAudio: remote)
         }
     }
 

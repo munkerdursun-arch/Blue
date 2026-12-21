@@ -11,8 +11,35 @@ enum Summarizer {
 
     // MARK: - Disponibilité
 
-    /// nil si Apple Intelligence est utilisable, sinon un message à afficher.
+    /// true si l'IA locale (Ollama, sur le Mac) sera utilisée.
+    static var usesLocal: Bool {
+        #if os(macOS)
+        return AppSettings.aiEngine != .apple && LocalLLM.isReady
+        #else
+        return false
+        #endif
+    }
+
+    /// Nom du moteur, mémorisé dans la note.
+    static var engineName: String { usesLocal ? "local:\(LocalLLM.model)" : "apple" }
+
+    /// Revérifie l'IA locale juste avant de s'en servir.
+    private static func local() async -> Bool {
+        #if os(macOS)
+        guard AppSettings.aiEngine != .apple else { return false }
+        return await LocalLLM.refresh()
+        #else
+        return false
+        #endif
+    }
+
+    /// nil si une IA est utilisable (locale ou Apple), sinon un message à afficher.
     static var unavailableReason: String? {
+        if usesLocal { return nil }
+        return appleUnavailableReason
+    }
+
+    private static var appleUnavailableReason: String? {
         switch SystemLanguageModel.default.availability {
         case .available:
             return nil
@@ -32,7 +59,32 @@ enum Summarizer {
         }
     }
 
-    // MARK: - Structures générées
+    // MARK: - Résultat (commun aux deux moteurs)
+
+    struct ActionResult: Codable {
+        var task: String
+        var owner: String
+        var due: String
+        var dueISO: String
+    }
+
+    struct SummaryResult: Codable {
+        var title: String
+        var summary: String
+        var keyPoints: [String]
+        var actionItems: [ActionResult]
+        var category: String
+        var tags: [String]
+        var folder: String
+
+        init(_ g: GeneratedSummary) {
+            title = g.title; summary = g.summary; keyPoints = g.keyPoints
+            actionItems = g.actionItems.map { ActionResult(task: $0.task, owner: $0.owner, due: $0.due, dueISO: $0.dueISO) }
+            category = g.category; tags = g.tags; folder = g.folder
+        }
+    }
+
+    // MARK: - Structures générées (Apple)
 
     @Generable
     struct GeneratedSummary {
@@ -73,23 +125,27 @@ enum Summarizer {
     private static let chunkSize = 7_500     // taille d'un morceau pour les longues réunions
 
     static func summarize(transcript: String, attendees: String, outputLanguage: MeetingLanguage,
-                          recordedAt: Date = Date(), folderNames: [String] = []) async throws -> GeneratedSummary {
-        if let reason = unavailableReason { throw ResumoError.aiUnavailable(reason) }
+                          recordedAt: Date = Date(), folderNames: [String] = []) async throws -> SummaryResult {
         let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw ResumoError.nothingToSummarize }
+        if await local() {
+            return try await LocalSummarizer.summarize(text, attendees: attendees, language: outputLanguage,
+                                                       recordedAt: recordedAt, folderNames: folderNames)
+        }
+        if let reason = appleUnavailableReason { throw ResumoError.aiUnavailable(reason) }
 
         var material = text
         if material.count > directLimit {
             material = try await condense(material, language: outputLanguage)
         }
         do {
-            return try await structuredSummary(of: material, attendees: attendees, language: outputLanguage,
-                                               recordedAt: recordedAt, folderNames: folderNames)
+            return SummaryResult(try await structuredSummary(of: material, attendees: attendees, language: outputLanguage,
+                                                             recordedAt: recordedAt, folderNames: folderNames))
         } catch {
             // Si le contexte déborde malgré tout, on condense encore une fois.
             let shorter = try await condense(material, language: outputLanguage, chunk: 2_500)
-            return try await structuredSummary(of: shorter, attendees: attendees, language: outputLanguage,
-                                               recordedAt: recordedAt, folderNames: folderNames)
+            return SummaryResult(try await structuredSummary(of: shorter, attendees: attendees, language: outputLanguage,
+                                                             recordedAt: recordedAt, folderNames: folderNames))
         }
     }
 
@@ -198,9 +254,13 @@ enum Summarizer {
 
     static func format(_ format: NoteFormat, snapshot: MeetingSnapshot, customPrompt: String = "",
                        language: MeetingLanguage) async throws -> String {
-        if let reason = unavailableReason { throw ResumoError.aiUnavailable(reason) }
         let transcript = snapshot.segments.map { "\($0.speaker) : \($0.text)" }.joined(separator: "\n")
         guard !transcript.isEmpty || !snapshot.summary.isEmpty else { throw ResumoError.nothingToSummarize }
+        if await local() {
+            return try await LocalSummarizer.format(format, snapshot: snapshot, transcript: transcript,
+                                                    customPrompt: customPrompt, language: language)
+        }
+        if let reason = appleUnavailableReason { throw ResumoError.aiUnavailable(reason) }
 
         // Matériau : la transcription si elle tient, sinon résumé + points clés + notes condensées.
         var material = transcript
@@ -227,7 +287,10 @@ enum Summarizer {
     /// Répond à une question à partir d'extraits de notes (déjà sélectionnés).
     static func answer(question: String, context: String, history: [(question: String, answer: String)],
                        language: MeetingLanguage) async throws -> String {
-        if let reason = unavailableReason { throw ResumoError.aiUnavailable(reason) }
+        if await local() {
+            return try await LocalSummarizer.answer(question: question, context: context, history: history, language: language)
+        }
+        if let reason = appleUnavailableReason { throw ResumoError.aiUnavailable(reason) }
         let session = LanguageModelSession(instructions: """
             Tu es l'assistant de l'utilisateur pour ses notes vocales.
             Réponds uniquement à partir des notes fournies. Si la réponse n'y est pas, dis-le simplement.
@@ -251,7 +314,10 @@ enum Summarizer {
 
     /// E-mail de compte rendu prêt à envoyer, à partir du résumé et des tâches.
     static func followUpEmail(for snapshot: MeetingSnapshot, language: MeetingLanguage) async throws -> String {
-        if let reason = unavailableReason { throw ResumoError.aiUnavailable(reason) }
+        if await local() {
+            return try await LocalSummarizer.followUpEmail(for: snapshot, language: language)
+        }
+        if let reason = appleUnavailableReason { throw ResumoError.aiUnavailable(reason) }
         let tasks = snapshot.actionItems.map { "- \($0.task)\($0.owner.isEmpty ? "" : " (\($0.owner))")" }.joined(separator: "\n")
         let points = snapshot.keyPoints.map { "- \($0)" }.joined(separator: "\n")
         let session = LanguageModelSession(instructions: """
@@ -273,7 +339,7 @@ enum Summarizer {
 
     /// Nettoie une dictée : ponctuation, hésitations (« euh »), répétitions.
     static func cleanDictation(_ text: String, language: MeetingLanguage) async throws -> String {
-        guard unavailableReason == nil, !text.isEmpty else { return text }
+        guard appleUnavailableReason == nil, !text.isEmpty else { return text }
         let session = LanguageModelSession(instructions: """
             Corrige la ponctuation, les majuscules et supprime les hésitations et répétitions
             du texte dicté, sans changer le sens ni ajouter d'information.
@@ -302,8 +368,17 @@ enum Summarizer {
 
     /// Propose un nom pour chaque voix (« Intervenant 2 » → « Marc ») d'après la
     /// conversation et la liste des invités. Renvoie [étiquette: nom] (nom vide = inconnu).
-    static func guessSpeakerNames(transcript: String, labels: [String], attendees: String) async throws -> [String: String] {
-        if let reason = unavailableReason { throw ResumoError.aiUnavailable(reason) }
+    /// - candidates: les seuls noms autorisés (participants saisis), vide = noms libres.
+    static func guessSpeakerNames(transcript: String, labels: [String], attendees: String,
+                                  candidates: [String] = []) async throws -> [String: String] {
+        if await local() {
+            return try await LocalSummarizer.guessSpeakerNames(transcript: transcript, labels: labels,
+                                                               attendees: attendees, candidates: candidates)
+        }
+        if let reason = appleUnavailableReason { throw ResumoError.aiUnavailable(reason) }
+        let allowed = candidates.isEmpty ? "" : """
+            Les seuls noms autorisés sont : \(candidates.joined(separator: ", ")). N'utilise aucun autre nom.
+            """
         let session = LanguageModelSession(instructions: """
             Tu identifies les personnes qui parlent dans une transcription de réunion.
             Chaque réplique commence par l'étiquette de l'intervenant (ex. « Intervenant 2 : … »).
@@ -311,6 +386,7 @@ enum Summarizer {
             (« je suis Marc », « ici Julie »), ou quelqu'un s'adresse à elle par son prénom et c'est elle
             qui répond juste après, ou un seul invité prévu peut correspondre.
             Ne donne jamais le même nom à deux étiquettes. Dans le doute, laisse le nom vide. N'invente rien.
+            \(allowed)
             """)
         let prompt = """
             Étiquettes à identifier : \(labels.joined(separator: ", "))

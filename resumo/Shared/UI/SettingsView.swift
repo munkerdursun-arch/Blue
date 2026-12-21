@@ -23,11 +23,41 @@ struct SettingsView: View {
     @State private var screenPermission = SystemAudioSource.hasPermission
     #endif
     @State private var remindersDenied = false
+    #if os(macOS)
+    @AppStorage(SettingsKey.aiEngine) private var aiEngine = AIEngine.auto.rawValue
+    @AppStorage(SettingsKey.localModel) private var localModel = LocalLLM.defaultModel
+    @State private var localStatus = LocalLLM.statusText
+    @State private var localReady = LocalLLM.isReady
+    #endif
 
     @State private var engineStatus: [MeetingLanguage: Bool] = [:]
 
+    #if os(macOS)
+    private func checkLocal() async {
+        localReady = await LocalLLM.refresh()
+        localStatus = LocalLLM.statusText
+    }
+    #endif
+
     var body: some View {
         Form {
+            #if os(macOS)
+            Section("Intelligence artificielle") {
+                Picker("Moteur des résumés", selection: $aiEngine) {
+                    ForEach(AIEngine.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+                if aiEngine == AIEngine.auto.rawValue {
+                    TextField("Modèle Ollama", text: $localModel)
+                    Label(localStatus, systemImage: localReady ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.callout)
+                        .foregroundStyle(localReady ? .green : .orange)
+                    Text("Gratuit et privé : le modèle tourne sur ce Mac, rien n'est envoyé sur Internet. Les notes faites sur l'iPhone sont améliorées par le Mac quand elles y arrivent (iCloud).")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Vérifier") { Task { await checkLocal() } }
+                }
+            }
+            .task(id: aiEngine + localModel) { await checkLocal() }
+            #endif
             Section("Réunions") {
                 Picker("Langue parlée", selection: $meetingLanguage) {
                     ForEach(MeetingLanguage.allCases) { Text("\($0.flag) \($0.label)").tag($0.rawValue) }
@@ -35,7 +65,7 @@ struct SettingsView: View {
                 Picker("Langue des résumés", selection: $summaryLanguage) {
                     ForEach(MeetingLanguage.outputChoices) { Text("\($0.flag) \($0.label)").tag($0.rawValue) }
                 }
-                Toggle("Résumé automatique (Apple Intelligence)", isOn: $autoSummarize)
+                Toggle("Résumé automatique", isOn: $autoSummarize)
                 if let reason = Summarizer.unavailableReason {
                     Text(reason).font(.caption).foregroundStyle(.orange)
                 }

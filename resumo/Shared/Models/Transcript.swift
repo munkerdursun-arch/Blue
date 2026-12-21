@@ -9,6 +9,23 @@ struct TranscriptSegment: Codable, Hashable, Identifiable, Sendable {
     var speaker: String
     /// Piste d'origine (0 = micro, 1 = son du Mac), pour refaire la séparation des voix.
     var source: Int? = nil
+
+    /// Recolle les morceaux consécutifs d'une même voix (pause courte, texte raisonnable)
+    /// pour que la transcription reste lisible.
+    static func merged(_ list: [TranscriptSegment], maxGap: Double = 1.5, maxLength: Int = 600) -> [TranscriptSegment] {
+        var out: [TranscriptSegment] = []
+        for segment in list.sorted(by: { $0.start < $1.start }) {
+            if var last = out.last, last.speaker == segment.speaker, last.source == segment.source,
+               segment.start - last.end <= maxGap, last.text.count + segment.text.count <= maxLength {
+                last.text += " " + segment.text
+                last.end = max(last.end, segment.end)
+                out[out.count - 1] = last
+            } else {
+                out.append(segment)
+            }
+        }
+        return out
+    }
 }
 
 /// Une tâche extraite par l'IA (ou ajoutée à la main).

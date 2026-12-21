@@ -60,6 +60,8 @@ final class Meeting {
     var screenRecordingPath: String = ""
     /// Participants saisis avant ou pendant l'enregistrement : [Participant] en JSON.
     var participantsJSON: String = "[]"
+    /// Moteur qui a produit le résumé (« apple », « local:gemma4:12b »).
+    var aiEngine: String = ""
 
     /// Audio compressé (AAC). Stocké hors de la base et synchronisé en pièce jointe iCloud.
     @Attribute(.externalStorage) var micAudio: Data?

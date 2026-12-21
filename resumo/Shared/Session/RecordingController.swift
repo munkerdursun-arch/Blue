@@ -72,7 +72,8 @@ final class RecordingController {
     // MARK: - Démarrer
 
     func start(title: String = "", attendees: String = "", calendarEventID: String = "", language: MeetingLanguage? = nil,
-               participants: [Participant] = [], recordScreen: Bool = false) async {
+               participants: [Participant] = [], recordScreen: Bool = false,
+               captureSystemAudio: Bool? = nil) async {
         guard phase == .idle else { return }
         if DictationController.shared.isRecording { await DictationController.shared.stop() }
         phase = .starting
@@ -119,8 +120,11 @@ final class RecordingController {
         #if os(macOS)
         // Annulation d'écho sur le micro quand le son du Mac est capturé : sinon le micro
         // réentend les haut-parleurs et le son des visios apparaît en double (écho).
-        candidates.append(MicSource(speaker: "Moi", echoCancellation: AppSettings.captureSystemAudio || recordScreen))
-        if AppSettings.captureSystemAudio || recordScreen {
+        // Réunion en présentiel : micro seul, SANS traitement de la voix (il atténue les
+        // personnes éloignées du Mac, comme une collègue assise en face).
+        let remote = captureSystemAudio ?? AppSettings.captureSystemAudio
+        candidates.append(MicSource(speaker: "Moi", echoCancellation: remote || recordScreen))
+        if remote || recordScreen {
             candidates.append(SystemAudioSource(speaker: "Participants", recordScreen: recordScreen))
         }
         #else
@@ -391,15 +395,17 @@ enum MeetingProcessor {
         if !meeting.segments.isEmpty, !files.isEmpty, AppSettings.identifySpeakers {
             progress("Reconnaissance des intervenants…")
             await SpeakerIdentifier.identify(meeting, files: files)
-            try? context.save()
         }
+        // Morceaux courts (découpés mot à mot) recollés par voix, pour la lisibilité.
+        meeting.segments = TranscriptSegment.merged(meeting.segments)
+        try? context.save()
         startSummary(meeting, context: context)
     }
 
     /// Le résumé se fait en arrière-plan : l'écran d'enregistrement se ferme dès que la
     /// transcription est prête, et la note se remplit quand le résumé arrive.
     private static func startSummary(_ meeting: Meeting, context: ModelContext) {
-        guard AppSettings.autoSummarize, !meeting.segments.isEmpty, Summarizer.unavailableReason == nil else {
+        guard AppSettings.autoSummarize, !meeting.segments.isEmpty else {
             meeting.status = .ready
             try? context.save()
             active.remove(meeting.id)
@@ -407,6 +413,15 @@ enum MeetingProcessor {
         }
         active.insert(meeting.id)
         Task { @MainActor in
+            #if os(macOS)
+            await LocalLLM.refresh()
+            #endif
+            guard Summarizer.unavailableReason == nil else {
+                meeting.status = .ready
+                try? context.save()
+                active.remove(meeting.id)
+                return
+            }
             let background = BackgroundWork("Résumo – résumé")
             do {
                 try await summarize(meeting)
@@ -459,6 +474,7 @@ enum MeetingProcessor {
                                                     folderNames: folders.map(\.name))
         meeting.summary = result.summary
         meeting.keyPoints = result.keyPoints
+        meeting.aiEngine = Summarizer.engineName
         if meeting.autoTitle, !result.title.isEmpty { meeting.title = result.title }
 
         // Tâches + échéances précises. Les rappels déjà créés sont conservés.
@@ -499,6 +515,38 @@ enum MeetingProcessor {
         }
         if changed { meeting.actionItems = items }
     }
+
+    #if os(macOS)
+    /// Sur le Mac : refait avec l'IA locale le résumé (et les noms) des notes récentes faites
+    /// sur l'iPhone avec Apple Intelligence, une à la fois. Les notes déjà traitées par l'IA
+    /// locale ne sont pas retouchées.
+    private static var improving = false
+    static func improveWithLocalAI(context: ModelContext) async {
+        guard !improving, AppSettings.autoSummarize, await LocalLLM.refresh() else { return }
+        improving = true
+        defer { improving = false }
+        let recent = Date().addingTimeInterval(-14 * 24 * 3600)
+        let all = (try? context.fetch(FetchDescriptor<Meeting>())) ?? []
+        let todo = all.filter {
+            $0.sourceDevice != "Mac" && $0.status == .ready && !$0.segments.isEmpty
+                && !$0.aiEngine.hasPrefix("local") && $0.createdAt > recent && !active.contains($0.id)
+        }.sorted { $0.createdAt > $1.createdAt }
+        for meeting in todo {
+            guard !RecordingController.shared.isBusy else { return }
+            active.insert(meeting.id)
+            await SpeakerIdentifier.suggestNames(meeting)
+            do {
+                try await summarize(meeting)
+                meeting.errorMessage = ""
+            } catch {
+                print("Résumo : amélioration locale impossible : \(error)")
+                meeting.aiEngine = "local-failed"
+            }
+            try? context.save()
+            active.remove(meeting.id)
+        }
+    }
+    #endif
 
     /// Écrit l'audio stocké d'une réunion dans des fichiers temporaires (pour la retranscrire).
     static func audioFiles(of meeting: Meeting) -> [(speaker: String, url: URL)] {

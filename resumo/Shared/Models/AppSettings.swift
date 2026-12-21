@@ -16,6 +16,24 @@ enum SettingsKey {
     static let autoOrganize = "autoOrganize"
     static let identifySpeakers = "identifySpeakers"
     static let recordScreen = "recordScreen"
+    static let aiEngine = "aiEngine"
+    static let localModel = "localModel"
+    static let myName = "myName"
+}
+
+/// Moteur d'IA pour les résumés et les noms des intervenants.
+enum AIEngine: String, CaseIterable, Identifiable {
+    /// IA locale (Ollama) si elle est prête sur ce Mac, sinon Apple Intelligence.
+    case auto
+    /// Toujours Apple Intelligence (petit modèle intégré).
+    case apple
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .auto: return "IA locale gratuite (Ollama), sinon Apple"
+        case .apple: return "Apple Intelligence uniquement"
+        }
+    }
 }
 
 enum AppSettings {
@@ -37,6 +55,9 @@ enum AppSettings {
             SettingsKey.autoOrganize: true,
             SettingsKey.identifySpeakers: true,
             SettingsKey.recordScreen: true,
+            SettingsKey.aiEngine: AIEngine.auto.rawValue,
+            SettingsKey.localModel: LocalLLM.defaultModel,
+            SettingsKey.myName: "",
         ])
     }
 
@@ -60,4 +81,8 @@ enum AppSettings {
     static var autoOrganize: Bool { d.bool(forKey: SettingsKey.autoOrganize) }
     static var identifySpeakers: Bool { d.bool(forKey: SettingsKey.identifySpeakers) }
     static var recordScreen: Bool { d.bool(forKey: SettingsKey.recordScreen) }
+    static var aiEngine: AIEngine { AIEngine(rawValue: d.string(forKey: SettingsKey.aiEngine) ?? "") ?? .auto }
+    static var localModel: String { d.string(forKey: SettingsKey.localModel) ?? LocalLLM.defaultModel }
+    /// Prénom de l'utilisateur (pour ne pas le confondre avec les autres participants).
+    static var myName: String { (d.string(forKey: SettingsKey.myName) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
 }

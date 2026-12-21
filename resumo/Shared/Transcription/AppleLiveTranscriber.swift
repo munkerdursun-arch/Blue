@@ -42,11 +42,12 @@ final class AppleLiveTranscriber {
                 for try await result in transcriber.results {
                     guard let self else { return }
                     if result.isFinal {
-                        guard let segment = SpeechSupport.segment(from: result, speaker: speaker) else { continue }
-                        self.lock.withLock { self.collected.append(segment) }
+                        let pieces = SpeechSupport.segments(from: result, speaker: speaker)
+                        guard !pieces.isEmpty else { continue }
+                        self.lock.withLock { self.collected.append(contentsOf: pieces) }
                         await MainActor.run {
                             self.onVolatile?("")
-                            self.onFinal?(segment)
+                            pieces.forEach { self.onFinal?($0) }
                         }
                     } else {
                         let text = String(result.text.characters)

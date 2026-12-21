@@ -145,6 +145,14 @@ struct MacRootView: View {
         } message: {
             Text(recorder.startFailure ?? "")
         }
+        // IA locale : vérifiée au lancement, puis amélioration des notes venues de l'iPhone.
+        .task {
+            await LocalLLM.refresh()
+            await MeetingProcessor.improveWithLocalAI(context: context)
+        }
+        .onChange(of: meetings.count) { _, _ in
+            Task { await MeetingProcessor.improveWithLocalAI(context: context) }
+        }
         .onChange(of: recorder.isBusy) { _, busy in
             if !busy, let id = recorder.lastMeetingID, let meeting = meetings.first(where: { $0.id == id }) {
                 section = .library

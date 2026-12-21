@@ -42,7 +42,7 @@ enum FileTranscriber {
     private static func collect(_ transcriber: SpeechTranscriber, speaker: String) async throws -> [TranscriptSegment] {
         var out: [TranscriptSegment] = []
         for try await result in transcriber.results where result.isFinal {
-            if let segment = SpeechSupport.segment(from: result, speaker: speaker) { out.append(segment) }
+            out += SpeechSupport.segments(from: result, speaker: speaker)
         }
         return out
     }
