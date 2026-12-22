@@ -66,31 +66,33 @@ enum SiriBridge {
 
 // MARK: - Entité « note »
 
+// Les descriptions de propriétés (`@Property(description:)`) exigent iOS 27.3 : les titres
+// restent explicites pour fonctionner aussi en 27.2.
 struct MeetingEntity: IndexedEntity {
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Note Résumo")
     static let defaultQuery = MeetingEntityQuery()
 
     let id: UUID
 
-    @Property(title: "Titre", description: "Titre de la réunion ou de la note vocale.")
+    @Property(title: "Titre")
     var title: String
 
-    @Property(title: "Date", description: "Date et heure de l'enregistrement.")
+    @Property(title: "Date")
     var date: Date
 
-    @Property(title: "Résumé", description: "Résumé rédigé par l'IA à partir de la transcription.")
+    @Property(title: "Résumé")
     var summary: String
 
-    @Property(title: "Points clés", description: "Décisions et informations importantes, une par ligne.")
+    @Property(title: "Points clés")
     var keyPoints: String
 
-    @Property(title: "Tâches", description: "Tâches à faire issues de la réunion, avec le responsable et l'échéance.")
+    @Property(title: "Tâches")
     var tasks: String
 
-    @Property(title: "Participants", description: "Personnes présentes à la réunion, séparées par des virgules.")
+    @Property(title: "Participants")
     var participants: String
 
-    @Property(title: "Durée", description: "Durée de l'enregistrement, en minutes.")
+    @Property(title: "Durée (minutes)")
     var minutes: Int
 
     init(_ meeting: Meeting) {
