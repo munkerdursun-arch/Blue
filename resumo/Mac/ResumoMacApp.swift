@@ -147,6 +147,7 @@ struct MacRootView: View {
         }
         // IA locale : vérifiée au lancement, puis amélioration des notes venues de l'iPhone.
         .task {
+            await SiriBridge.reindex()
             await LocalLLM.refresh()
             await MeetingProcessor.improveWithLocalAI(context: context)
         }

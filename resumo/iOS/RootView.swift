@@ -61,7 +61,10 @@ struct RootView: View {
             }
         }
         .animation(.snappy, value: tab)
-        .task { await MeetingProcessor.recoverInterrupted(context: ModelStore.shared.mainContext) }
+        .task {
+            await MeetingProcessor.recoverInterrupted(context: ModelStore.shared.mainContext)
+            await SiriBridge.reindex()
+        }
         .sheet(isPresented: Binding(get: { recorder.showSetup }, set: { recorder.showSetup = $0 })) {
             RecordingSetupView()
         }

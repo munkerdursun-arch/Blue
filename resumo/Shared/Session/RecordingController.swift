@@ -501,6 +501,9 @@ enum MeetingProcessor {
         if AppSettings.autoReminders {
             await addReminders(for: meeting)
         }
+
+        // Siri IA : la note (titre, résumé, tâches) devient trouvable par Siri.
+        await SiriBridge.reindex()
     }
 
     /// Crée un rappel Apple pour chaque tâche datée qui n'en a pas encore.
