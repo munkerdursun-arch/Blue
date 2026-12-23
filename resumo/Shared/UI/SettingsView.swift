@@ -12,6 +12,8 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.whisperModel) private var whisperModel = WhisperEngine.defaultModel
     @AppStorage(SettingsKey.autoSummarize) private var autoSummarize = true
     @AppStorage(SettingsKey.dictationCleanup) private var dictationCleanup = false
+    @AppStorage(SettingsKey.weeklyReview) private var weeklyReview = true
+    @State private var showTemplates = false
     @AppStorage(SettingsKey.calendarReminders) private var calendarReminders = true
     @AppStorage(SettingsKey.captureSystemAudio) private var captureSystemAudio = true
     @AppStorage(SettingsKey.meetingDetection) private var meetingDetection = true
@@ -69,7 +71,7 @@ struct SettingsView: View {
                 if let reason = Summarizer.unavailableReason {
                     Text(reason).font(.caption).foregroundStyle(.orange)
                 }
-                Toggle("Rappel au début des réunions du calendrier", isOn: $calendarReminders)
+                Toggle("Rappel 15 min avant les réunions du calendrier", isOn: $calendarReminders)
                     .onChange(of: calendarReminders) { _, on in
                         Task {
                             if on { _ = await CalendarService.shared.requestAccess() }
@@ -106,6 +108,13 @@ struct SettingsView: View {
                     }
                 }
                 #endif
+            }
+
+            Section {
+                Button { showTemplates = true } label: { Label("Mes modèles de résumé", systemImage: "wand.and.stars") }
+                Toggle("« Ta semaine » chaque vendredi à 17 h", isOn: $weeklyReview)
+            } header: {
+                Text("Modèles et bilans")
             }
 
             Section {
@@ -169,6 +178,16 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .sheet(isPresented: $showTemplates) {
+            NavigationStack {
+                TemplatesView()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { showTemplates = false } } }
+            }
+            #if os(macOS)
+            .frame(minWidth: 480, minHeight: 480)
+            #endif
+        }
+        .onChange(of: weeklyReview) { _, _ in Task { await CalendarService.shared.scheduleReminders() } }
         .task {
             #if os(macOS)
             screenPermission = SystemAudioSource.hasPermission

@@ -8,7 +8,8 @@ enum LocalSummarizer {
     // MARK: - Résumé de réunion
 
     static func summarize(_ transcript: String, attendees: String, language: MeetingLanguage,
-                          recordedAt: Date, folderNames: [String]) async throws -> Summarizer.SummaryResult {
+                          recordedAt: Date, folderNames: [String],
+                          instructions: String = "") async throws -> Summarizer.SummaryResult {
         var material = transcript
         var isNotes = false
         if material.count > LocalLLM.directLimit {
@@ -59,7 +60,7 @@ enum LocalSummarizer {
             - category : un seul mot parmi Réunion, Appel, Note, Idée, Cours, Entretien, Journal.
             - tags : 2 à 5 mots-clés courts en minuscules.
             - folder : nom exact d'un dossier existant qui convient, sinon "".
-            """
+            """ + (instructions.isEmpty ? "" : "\n\nConsignes de l'utilisateur pour ce résumé (prioritaires sur la longueur indiquée) :\n\(instructions)")
         let me = AppSettings.myName
         let user = """
             Date de l'enregistrement : \(Summarizer.dateContext(recordedAt))

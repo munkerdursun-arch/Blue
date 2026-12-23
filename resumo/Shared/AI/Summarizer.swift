@@ -125,12 +125,14 @@ enum Summarizer {
     private static let chunkSize = 7_500     // taille d'un morceau pour les longues réunions
 
     static func summarize(transcript: String, attendees: String, outputLanguage: MeetingLanguage,
-                          recordedAt: Date = Date(), folderNames: [String] = []) async throws -> SummaryResult {
+                          recordedAt: Date = Date(), folderNames: [String] = [],
+                          instructions: String = "") async throws -> SummaryResult {
         let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw ResumoError.nothingToSummarize }
         if await local() {
             return try await LocalSummarizer.summarize(text, attendees: attendees, language: outputLanguage,
-                                                       recordedAt: recordedAt, folderNames: folderNames)
+                                                       recordedAt: recordedAt, folderNames: folderNames,
+                                                       instructions: instructions)
         }
         if let reason = appleUnavailableReason { throw ResumoError.aiUnavailable(reason) }
 
@@ -140,22 +142,25 @@ enum Summarizer {
         }
         do {
             return SummaryResult(try await structuredSummary(of: material, attendees: attendees, language: outputLanguage,
-                                                             recordedAt: recordedAt, folderNames: folderNames))
+                                                             recordedAt: recordedAt, folderNames: folderNames,
+                                                             instructions: instructions))
         } catch {
             // Si le contexte déborde malgré tout, on condense encore une fois.
             let shorter = try await condense(material, language: outputLanguage, chunk: 2_500)
             return SummaryResult(try await structuredSummary(of: shorter, attendees: attendees, language: outputLanguage,
-                                                             recordedAt: recordedAt, folderNames: folderNames))
+                                                             recordedAt: recordedAt, folderNames: folderNames,
+                                                             instructions: instructions))
         }
     }
 
     private static func structuredSummary(of material: String, attendees: String, language: MeetingLanguage,
-                                          recordedAt: Date, folderNames: [String]) async throws -> GeneratedSummary {
+                                          recordedAt: Date, folderNames: [String],
+                                          instructions: String = "") async throws -> GeneratedSummary {
         let session = LanguageModelSession(instructions: """
             Tu es un assistant qui résume des enregistrements vocaux (réunions, notes, idées, cours) de façon fidèle et concise.
             N'invente rien : utilise uniquement ce qui figure dans le texte fourni.
             Rédige toute ta réponse en \(language.promptName).
-            """)
+            """ + (instructions.isEmpty ? "" : "\nConsignes de l'utilisateur : \(instructions)"))
         let participants = attendees.isEmpty ? "" : "Participants prévus : \(attendees)\n"
         let folders = folderNames.isEmpty ? "Dossiers existants : aucun\n" : "Dossiers existants : \(folderNames.joined(separator: ", "))\n"
         let prompt = """
@@ -280,6 +285,30 @@ enum Summarizer {
             """)
         let prompt = "Titre : \(snapshot.title)\nParticipants : \(snapshot.attendees.isEmpty ? "non précisés" : snapshot.attendees)\n\n\(material)"
         return try await session.respond(to: prompt, options: GenerationOptions(temperature: 0.5)).content
+    }
+
+    // MARK: - Rédaction libre (« Combiner des notes », « Ta semaine »)
+
+    /// Rédige un document à partir d'un matériau déjà préparé (résumés de plusieurs notes…).
+    /// IA locale sur le Mac si elle est prête, sinon Apple Intelligence (matériau raccourci).
+    static func compose(instruction: String, material: String, language: MeetingLanguage) async throws -> String {
+        let text = material.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw ResumoError.nothingToSummarize }
+        let system = """
+            Tu rédiges un document à partir de plusieurs notes vocales et réunions de l'utilisateur.
+            \(instruction)
+            N'invente aucune information absente des notes. Ne mélange pas des sujets différents.
+            Rédige en \(language.promptName). Réponds uniquement avec le document, en Markdown simple.
+            """
+        if await local() {
+            return try await LocalLLM.chat(system: system, user: String(text.prefix(LocalLLM.directLimit)), temperature: 0.4)
+        }
+        if let reason = appleUnavailableReason { throw ResumoError.aiUnavailable(reason) }
+        var material = text
+        if material.count > directLimit { material = try await condense(material, language: language) }
+        if material.count > directLimit { material = String(material.prefix(directLimit)) }
+        let session = LanguageModelSession(instructions: system)
+        return try await session.respond(to: material, options: GenerationOptions(temperature: 0.4)).content
     }
 
     // MARK: - Assistant

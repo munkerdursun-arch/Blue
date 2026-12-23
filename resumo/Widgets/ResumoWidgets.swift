@@ -10,6 +10,7 @@ struct ResumoWidgetsBundle: WidgetBundle {
         RecordControl()
         DictateControl()
         QuickRecordWidget()
+        TasksWidget()
     }
 }
 
@@ -153,5 +154,99 @@ struct QuickRecordView: View {
                 Text("Enregistrer").font(.headline)
             }
         }
+    }
+}
+
+// MARK: - Grand widget « Tâches » (cases à cocher)
+
+struct TasksEntry: TimelineEntry {
+    let date: Date
+    let tasks: [WidgetTask]
+}
+
+struct TasksProvider: TimelineProvider {
+    func placeholder(in context: Context) -> TasksEntry {
+        TasksEntry(date: .now, tasks: [
+            WidgetTask(id: "1", noteID: "", task: "Envoyer le devis", owner: "Mélissa", due: "jeudi", dueDate: nil, noteTitle: "Point client"),
+            WidgetTask(id: "2", noteID: "", task: "Préparer la démo", owner: "", due: "", dueDate: nil, noteTitle: "Réunion d'équipe"),
+        ])
+    }
+    func getSnapshot(in context: Context, completion: @escaping (TasksEntry) -> Void) {
+        completion(context.isPreview ? placeholder(in: context) : TasksEntry(date: .now, tasks: TaskWidgetStore.load()))
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<TasksEntry>) -> Void) {
+        let entry = TasksEntry(date: .now, tasks: TaskWidgetStore.load())
+        // Rafraîchi par l'appli à chaque changement ; sinon toutes les heures (retards, « aujourd'hui »).
+        completion(Timeline(entries: [entry], policy: .after(.now.addingTimeInterval(3600))))
+    }
+}
+
+struct TasksWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: TaskWidgetStore.kind, provider: TasksProvider()) { entry in
+            TasksWidgetView(entry: entry)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Tâches")
+        .description("Tes tâches Résumo, à cocher directement dans le widget.")
+        .supportedFamilies([.systemMedium, .systemLarge])
+    }
+}
+
+struct TasksWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: TasksEntry
+
+    private var limit: Int { family == .systemLarge ? 7 : 3 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Tâches", systemImage: "checklist").font(.headline)
+                Spacer()
+                if !entry.tasks.isEmpty {
+                    Text("\(entry.tasks.count)").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                }
+            }
+            if entry.tasks.isEmpty {
+                Spacer()
+                Label("Aucune tâche en attente", systemImage: "checkmark.seal")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                Spacer()
+            } else {
+                ForEach(entry.tasks.prefix(limit)) { task in
+                    HStack(alignment: .top, spacing: 8) {
+                        Button(intent: CompleteWidgetTaskIntent(taskID: task.id)) {
+                            Image(systemName: "circle").font(.title3).foregroundStyle(.green)
+                        }
+                        .buttonStyle(.plain)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(task.task).font(.subheadline).lineLimit(family == .systemLarge ? 2 : 1)
+                            Text(detail(task)).font(.caption2)
+                                .foregroundStyle(task.isOverdue ? .red : .secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+                Spacer(minLength: 0)
+                if entry.tasks.count > limit {
+                    Text("+ \(entry.tasks.count - limit) autres").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .widgetURL(URL(string: "resumo://tasks"))
+    }
+
+    private func detail(_ task: WidgetTask) -> String {
+        var parts: [String] = []
+        if !task.owner.isEmpty { parts.append(task.owner) }
+        if let date = task.dueDate {
+            parts.append(date.formatted(.dateTime.day().month(.abbreviated)))
+        } else if !task.due.isEmpty {
+            parts.append(task.due)
+        }
+        parts.append(task.noteTitle)
+        return parts.joined(separator: " · ")
     }
 }

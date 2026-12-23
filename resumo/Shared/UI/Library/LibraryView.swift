@@ -23,7 +23,7 @@ struct LibraryView: View {
                     if let error = recorder.lastError, !recorder.isBusy {
                         Banner(text: error, systemImage: "exclamationmark.triangle")
                     }
-                    upcomingMeetings
+                    TodayCard(notes: notes)
                     collections
                     foldersSection
                     tagsSection
@@ -122,37 +122,6 @@ struct LibraryView: View {
                     NavigationLink(value: note) { NoteCard(note: note, folders: folders) }
                         .buttonStyle(.plain)
                         .contextMenu { NoteContextMenu(note: note, folders: folders) }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var upcomingMeetings: some View {
-        let events = CalendarService.shared.upcomingEvents(hours: 12).prefix(2)
-        if !events.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                SectionHeader(title: "Prochaines réunions")
-                ForEach(Array(events), id: \.eventIdentifier) { event in
-                    Button {
-                        Task {
-                            recorder.category = .meeting
-                            await recorder.start(title: event.title ?? "",
-                                                 attendees: CalendarService.attendees(of: event),
-                                                 calendarEventID: event.eventIdentifier ?? "")
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            IconBadge(symbol: "calendar", color: .blue)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(event.title ?? "Réunion").font(.headline).foregroundStyle(.primary)
-                                Text(event.startDate, format: .dateTime.hour().minute()).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "record.circle").font(.title2).foregroundStyle(Theme.record)
-                        }
-                        .card(padding: 12)
-                    }
-                    .buttonStyle(.plain)
                 }
             }
         }

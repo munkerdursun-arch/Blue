@@ -126,13 +126,14 @@ enum NoteCategory: String, CaseIterable, Identifiable, Codable, Sendable {
 
 /// « Transformer en… » : ce que l'on peut générer à partir d'un enregistrement.
 enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
-    case minutes, actionList, email, article, socialPost, studyNotes, journalEntry, quotes, faq, custom
+    case minutes, cleanText, actionList, email, article, socialPost, studyNotes, journalEntry, quotes, faq, custom
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .minutes: return "Compte rendu"
+        case .cleanText: return "Texte propre"
         case .actionList: return "Liste de tâches"
         case .email: return "E-mail"
         case .article: return "Article"
@@ -148,6 +149,7 @@ enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
     var subtitle: String {
         switch self {
         case .minutes: return "Ordre du jour, décisions, prochaines étapes"
+        case .cleanText: return "L'idée réécrite, claire et prête à partager"
         case .actionList: return "Tâches classées par priorité"
         case .email: return "Compte rendu prêt à envoyer"
         case .article: return "Texte structuré avec titres"
@@ -163,6 +165,7 @@ enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
     var symbol: String {
         switch self {
         case .minutes: return "doc.text.fill"
+        case .cleanText: return "text.alignleft"
         case .actionList: return "checklist"
         case .email: return "envelope.fill"
         case .article: return "newspaper.fill"
@@ -178,6 +181,7 @@ enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
     var colorName: String {
         switch self {
         case .minutes: return "blue"
+        case .cleanText: return "purple"
         case .actionList: return "green"
         case .email: return "indigo"
         case .article: return "purple"
@@ -195,6 +199,8 @@ enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .minutes:
             return "Rédige un compte rendu structuré : contexte, points abordés, décisions, prochaines étapes (avec responsables si connus)."
+        case .cleanText:
+            return "Réécris ce qui a été dit en un texte propre et fluide : supprime les hésitations, répétitions et digressions, organise les idées en paragraphes courts, garde le sens et le ton de l'auteur. Ajoute un titre court."
         case .actionList:
             return "Dresse la liste des tâches à faire, regroupées par priorité (Urgent, Important, Plus tard), une ligne par tâche commençant par « - [ ] »."
         case .email:

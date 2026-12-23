@@ -8,6 +8,8 @@ enum PendingAction: String {
     case recordMeeting
     case stopMeeting
     case dictate
+    /// Ouvrir « Ta semaine » (notification du vendredi).
+    case weekReview
 
     private static let key = "resumo.pendingAction"
     private static let dateKey = "resumo.pendingActionDate"

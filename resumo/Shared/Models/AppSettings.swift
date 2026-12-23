@@ -19,6 +19,7 @@ enum SettingsKey {
     static let aiEngine = "aiEngine"
     static let localModel = "localModel"
     static let myName = "myName"
+    static let weeklyReview = "weeklyReview"
 }
 
 /// Moteur d'IA pour les résumés et les noms des intervenants.
@@ -58,6 +59,7 @@ enum AppSettings {
             SettingsKey.aiEngine: AIEngine.auto.rawValue,
             SettingsKey.localModel: LocalLLM.defaultModel,
             SettingsKey.myName: "",
+            SettingsKey.weeklyReview: true,
         ])
     }
 
@@ -74,6 +76,7 @@ enum AppSettings {
     static var whisperModel: String { d.string(forKey: SettingsKey.whisperModel) ?? WhisperEngine.defaultModel }
     static var autoSummarize: Bool { d.bool(forKey: SettingsKey.autoSummarize) }
     static var dictationCleanup: Bool { d.bool(forKey: SettingsKey.dictationCleanup) }
+    static var weeklyReview: Bool { d.bool(forKey: SettingsKey.weeklyReview) }
     static var calendarReminders: Bool { d.bool(forKey: SettingsKey.calendarReminders) }
     static var captureSystemAudio: Bool { d.bool(forKey: SettingsKey.captureSystemAudio) }
     static var meetingDetection: Bool { d.bool(forKey: SettingsKey.meetingDetection) }

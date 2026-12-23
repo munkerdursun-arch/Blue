@@ -38,6 +38,14 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
+        let kind = info["kind"] as? String ?? ""
+        if kind == "week" {
+            await MainActor.run { PendingAction.set(.weekReview) }
+            return
+        }
+        // Rappel 15 min avant : seul le bouton « Enregistrer » lance l'enregistrement
+        // (toucher la notification ouvre simplement l'appli).
+        if kind == "calendar", response.actionIdentifier != Self.recordAction { return }
         guard response.notification.request.content.categoryIdentifier == Self.meetingCategory,
               response.actionIdentifier == Self.recordAction
                 || response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }

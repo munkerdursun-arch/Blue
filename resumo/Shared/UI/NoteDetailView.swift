@@ -29,6 +29,7 @@ struct NoteDetailView: View {
     @State private var creatingTask = false
     @State private var openFormat: NoteFormat?
     @State private var askAssistant = false
+    @State private var showTemplates = false
 
     @State private var translationTarget: MeetingLanguage = .french
     @State private var translationConfig: TranslationSession.Configuration?
@@ -65,6 +66,15 @@ struct NoteDetailView: View {
         .sheet(item: $openFormat) { FormatResultView(meeting: meeting, format: $0) }
         .sheet(item: $editingTask) { item in TaskEditor(meeting: meeting, item: item) }
         .sheet(isPresented: $creatingTask) { TaskEditor(meeting: meeting, item: nil) }
+        .sheet(isPresented: $showTemplates) {
+            NavigationStack {
+                TemplatesView()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { showTemplates = false } } }
+            }
+            #if os(macOS)
+            .frame(minWidth: 480, minHeight: 480)
+            #endif
+        }
         .sheet(isPresented: $askAssistant) {
             NavigationStack { AssistantView(scope: meeting) }
                 .presentationDetents([.large])
@@ -254,6 +264,7 @@ struct NoteDetailView: View {
             }
             .card()
         } else {
+            nextStepCard
             VStack(alignment: .leading, spacing: 8) {
                 Label("Résumé", systemImage: "sparkles").font(.headline).foregroundStyle(Theme.accent)
                 Text(meeting.summary).textSelection(.enabled)
@@ -282,10 +293,57 @@ struct NoteDetailView: View {
                 .buttonStyle(SoftButtonStyle())
             Spacer()
             if !meeting.summary.isEmpty {
-                Button { Task { await runSummary() } } label: { Label("Refaire", systemImage: "arrow.clockwise") }
+                Menu {
+                    Button { Task { await runSummary(useDefault: false) } } label: { Label("Résumé standard", systemImage: "sparkles") }
+                    let templates = TemplateStore.load()
+                    if !templates.isEmpty {
+                        Section("Mes modèles") {
+                            ForEach(templates) { template in
+                                Button { Task { await runSummary(template: template) } } label: { Label(template.name, systemImage: template.symbol) }
+                            }
+                        }
+                    }
+                    Divider()
+                    Button { showTemplates = true } label: { Label("Gérer mes modèles…", systemImage: "slider.horizontal.3") }
+                } label: { Label("Refaire", systemImage: "arrow.clockwise") }
                     .font(.callout)
+                    .fixedSize()
                     .disabled(working != nil || Summarizer.unavailableReason != nil)
             }
+        }
+    }
+
+    /// Après l'enregistrement, Résumo propose l'étape suivante selon le type de note :
+    /// un compte rendu pour une réunion, un texte propre pour une idée, une fiche pour un cours.
+    @ViewBuilder private var nextStepCard: some View {
+        let suggestions: [NoteFormat] = {
+            switch meeting.category {
+            case .meeting, .call, .interview: return [.minutes, .email]
+            case .idea, .memo, .journal: return [.cleanText, .socialPost]
+            case .lecture: return [.studyNotes, .faq]
+            }
+        }()
+        if suggestions.contains(where: { meeting.formats[$0.rawValue] == nil }) {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Étape suivante", systemImage: "arrow.forward.circle.fill").font(.headline).foregroundStyle(Theme.accent)
+                HStack(spacing: 10) {
+                    ForEach(suggestions) { format in
+                        Button { openFormat = format } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: meeting.formats[format.rawValue] == nil ? format.symbol : "checkmark.circle.fill")
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(format.label).font(.subheadline.weight(.semibold))
+                                    Text(format.subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(SoftButtonStyle())
+                        .disabled(Summarizer.unavailableReason != nil)
+                    }
+                }
+            }
+            .card(padding: 12)
         }
     }
 
@@ -597,11 +655,11 @@ struct NoteDetailView: View {
         save()
     }
 
-    private func runSummary() async {
-        working = "Résumé avec Apple Intelligence…"
+    private func runSummary(template: SummaryTemplate? = nil, useDefault: Bool = true) async {
+        working = template.map { "Résumé « \($0.name) »…" } ?? "Résumé en cours…"
         errorText = nil
         do {
-            try await MeetingProcessor.summarize(meeting)
+            try await MeetingProcessor.summarize(meeting, template: template, useDefault: useDefault)
             meeting.errorMessage = ""
             save()
         } catch { errorText = error.localizedDescription }

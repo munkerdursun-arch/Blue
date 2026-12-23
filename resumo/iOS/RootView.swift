@@ -13,6 +13,7 @@ struct RootView: View {
     @Query(sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
 
     @State private var recorder = RecordingController.shared
+    @State private var router = AppRouter.shared
     @State private var tab: TabID = .library
     @State private var libraryPath = NavigationPath()
     @State private var showDictation = false
@@ -85,6 +86,13 @@ struct RootView: View {
                 libraryPath.append(meeting)
             }
         }
+        .sheet(isPresented: Binding(get: { router.showWeekReview }, set: { router.showWeekReview = $0 })) {
+            WeekReviewView()
+        }
+        .sheet(isPresented: Binding(get: { router.showCombine }, set: { router.showCombine = $0 })) {
+            CombineNotesView()
+        }
+        .onChange(of: openTasks) { _, _ in WidgetSync.publish(meetings) }
         .sheet(isPresented: $showDictation) {
             DictationView(autoStart: dictationAutoStart)
                 .presentationDetents([.medium])
@@ -105,6 +113,7 @@ struct RootView: View {
             switch url.host() {
             case "record": Task { await recorder.start() }
             case "dictate": dictationAutoStart = true; showDictation = true
+            case "tasks": tab = .tasks
             default: break
             }
         }
@@ -112,6 +121,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             handlePendingAction()
+            WidgetSync.refresh(context: context)
             Task { await CalendarService.shared.scheduleReminders() }
         }
     }
@@ -123,6 +133,7 @@ struct RootView: View {
         case .recordMeeting: Task { await recorder.start() }
         case .stopMeeting: Task { await recorder.stop() }
         case .dictate: dictationAutoStart = true; showDictation = true
+        case .weekReview: router.showWeekReview = true
         case nil: break
         }
     }

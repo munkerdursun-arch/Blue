@@ -37,26 +37,45 @@ final class CalendarService {
         (event.attendees ?? []).compactMap { $0.name }.joined(separator: ", ")
     }
 
-    /// Programme une notification au début de chaque réunion des prochaines 24 h.
+    /// Programme un rappel 15 minutes avant chaque réunion des prochaines 24 h, avec un bouton
+    /// « Enregistrer », et la notification « Ta semaine » du vendredi.
     /// (iOS limite à 64 notifications en attente : on en programme 30 au maximum.)
     func scheduleReminders() async {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
-        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("cal-") })
+        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("cal-") || $0 == "week-review" })
+
+        if AppSettings.weeklyReview {
+            let content = UNMutableNotificationContent()
+            content.title = "Ta semaine est prête"
+            content.body = "Sujets, décisions, une idée à reprendre et ce qui t'attend."
+            content.sound = .default
+            content.userInfo = ["kind": "week"]
+            var comps = DateComponents()
+            comps.weekday = 6   // vendredi
+            comps.hour = 17
+            comps.minute = 0
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
+            try? await center.add(UNNotificationRequest(identifier: "week-review", content: content, trigger: trigger))
+        }
 
         guard AppSettings.calendarReminders, hasAccess else { return }
+        let now = Date()
         for event in upcomingEvents().prefix(30) {
+            let fireDate = event.startDate.addingTimeInterval(-15 * 60)
+            guard fireDate > now.addingTimeInterval(5) else { continue }
             let content = UNMutableNotificationContent()
             content.title = event.title ?? "Réunion"
-            content.body = "La réunion commence. Toucher pour enregistrer avec Résumo."
+            content.body = "Commence dans 15 minutes (\(event.startDate.formatted(date: .omitted, time: .shortened))). Touche « Enregistrer » au moment venu."
             content.sound = .default
             content.categoryIdentifier = NotificationService.meetingCategory
             content.userInfo = [
+                "kind": "calendar",
                 "title": event.title ?? "",
                 "attendees": Self.attendees(of: event),
                 "eventID": event.eventIdentifier ?? "",
             ]
-            let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: event.startDate)
+            let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
             let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
             let id = "cal-\(event.eventIdentifier ?? UUID().uuidString)-\(Int(event.startDate.timeIntervalSince1970))"
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))

@@ -79,6 +79,9 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
         case .recordMeeting: Task { await RecordingController.shared.start() }
         case .stopMeeting: Task { await RecordingController.shared.stop() }
         case .dictate: Task { await DictationController.shared.start() }
+        case .weekReview:
+            NSApp.activate()
+            AppRouter.shared.showWeekReview = true
         case nil: break
         }
     }
@@ -98,6 +101,7 @@ struct MacRootView: View {
     @Query(sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
     @Query(sort: [SortDescriptor(\Folder.sortIndex), SortDescriptor(\Folder.createdAt)]) private var folders: [Folder]
     @State private var recorder = RecordingController.shared
+    @State private var router = AppRouter.shared
     @State private var section: MacSection? = .library
     @State private var path = NavigationPath()
     @State private var showImporter = false
@@ -171,6 +175,12 @@ struct MacRootView: View {
         }
         .sheet(isPresented: $creatingFolder) { FolderEditor(folder: nil) }
         .sheet(item: $editingFolder) { FolderEditor(folder: $0) }
+        .sheet(isPresented: Binding(get: { router.showWeekReview }, set: { router.showWeekReview = $0 })) {
+            WeekReviewView()
+        }
+        .sheet(isPresented: Binding(get: { router.showCombine }, set: { router.showCombine = $0 })) {
+            CombineNotesView()
+        }
         .frame(minWidth: 900, minHeight: 580)
     }
 

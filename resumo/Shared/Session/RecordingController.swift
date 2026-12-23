@@ -464,14 +464,18 @@ enum MeetingProcessor {
         }
     }
 
-    static func summarize(_ meeting: Meeting) async throws {
+    /// Résume une note. `template` : un modèle de « Mes modèles » ; sans modèle, celui choisi par défaut
+    /// dans les réglages s'applique, sauf si `useDefault` est faux (résumé standard).
+    static func summarize(_ meeting: Meeting, template: SummaryTemplate? = nil, useDefault: Bool = true) async throws {
         let context = ModelStore.shared.mainContext
         let folders = (try? context.fetch(FetchDescriptor<Folder>())) ?? []
+        let chosen = template ?? (useDefault ? TemplateStore.defaultTemplate : nil)
         let result = try await Summarizer.summarize(transcript: meeting.transcriptForAI,
                                                     attendees: meeting.participantsDescription,
-                                                    outputLanguage: AppSettings.summaryLanguage,
+                                                    outputLanguage: chosen?.language ?? AppSettings.summaryLanguage,
                                                     recordedAt: meeting.createdAt,
-                                                    folderNames: folders.map(\.name))
+                                                    folderNames: folders.map(\.name),
+                                                    instructions: chosen?.promptAddition ?? "")
         meeting.summary = result.summary
         meeting.keyPoints = result.keyPoints
         meeting.aiEngine = Summarizer.engineName
@@ -504,6 +508,8 @@ enum MeetingProcessor {
 
         // Siri IA : la note (titre, résumé, tâches) devient trouvable par Siri.
         await SiriBridge.reindex()
+        // Grand widget « Tâches ».
+        WidgetSync.publish((try? context.fetch(FetchDescriptor<Meeting>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? [])
     }
 
     /// Crée un rappel Apple pour chaque tâche datée qui n'en a pas encore.
