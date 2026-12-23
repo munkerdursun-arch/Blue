@@ -357,3 +357,13 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 1.6rem; 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Affichage dans l'appli native ---------- */
+/* iPhone : pas de bouton « passerelle CarPlay » (l'appli EST l'appli CarPlay). */
+[data-host="ios"] #btnBridge,
+[data-host="carplay"] #btnBridge,
+[data-host="carplay"] .quick { display: none; }
+/* Écran CarPlay : pas de dock (CarPlay a le sien) ; les onglets se pilotent
+   avec les boutons CarPlay, l'écran du véhicule ne transmet pas le toucher à la vue. */
+[data-host="carplay"] .dock { display: none; }
+[data-host="carplay"] #app { grid-template-columns: minmax(0, 1fr) 17rem; }

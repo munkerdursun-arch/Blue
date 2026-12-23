@@ -13,6 +13,11 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 let settings = loadSettings();
 const getSettings = () => settings;
 
+// Hôte d'affichage : navigateur (par défaut), appli iPhone (« ios ») ou écran CarPlay (« carplay »).
+// L'appli native charge index.html?host=… ; le CSS masque ce qui n'a pas de sens sur cet écran.
+const HOST = new URLSearchParams(location.search).get('host') || 'web';
+document.documentElement.dataset.host = HOST;
+
 // --- Formatage français ------------------------------------------------------------
 const nf0 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -565,6 +570,15 @@ startSource();
 renderClock();
 setInterval(renderClock, 5000);
 init3D();
+
+// API appelée par l'appli native (boutons CarPlay) : window.bornDash.showTab('charge'), etc.
+window.bornDash = {
+  showTab: (name) => { if ($(`.tab[data-tab="${name}"]`)) showTab(name); },
+  nextView: () => car && toast(car.nextView()),
+  prevView: () => car && toast(car.prevView()),
+  cycleTheme: () => $('#btnTheme').click(),
+  host: HOST,
+};
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('sw.js').catch(() => { /* hors ligne non disponible */ });
