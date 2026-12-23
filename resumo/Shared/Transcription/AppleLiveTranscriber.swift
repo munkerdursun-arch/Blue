@@ -30,6 +30,7 @@ final class AppleLiveTranscriber {
         try await SpeechSupport.ensureInstalled(transcriber)
 
         let analyzer = SpeechAnalyzer(modules: [transcriber])
+        await SpeechSupport.applyVocabulary(to: analyzer)
         analyzerFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
 
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()

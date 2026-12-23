@@ -19,7 +19,7 @@ actor SpeakerDiarizer {
     /// Tours de parole d'un fichier audio (étiquettes internes, ex. « S1 »).
     /// - minSpeakers / maxSpeakers : nombre de voix attendu, quand on connaît les participants.
     ///   Sans cela, deux voix proches enregistrées par le même micro sont souvent fusionnées.
-    func turns(in url: URL, minSpeakers: Int? = nil, maxSpeakers: Int? = nil) async throws -> [Turn] {
+    func turns(in url: URL, minSpeakers: Int? = nil, maxSpeakers: Int? = nil) async throws -> (turns: [Turn], embeddings: [String: [Float]]) {
         let key = "\(minSpeakers ?? 0)-\(maxSpeakers ?? 0)"
         let manager: OfflineDiarizerManager
         if let cached = managers[key] {
@@ -34,11 +34,27 @@ actor SpeakerDiarizer {
             manager = fresh
         }
         let samples = try AudioConverter().resampleAudioFile(path: url.path)
-        guard samples.count > 16_000 * 2 else { return [] }   // moins de 2 s : rien à séparer
+        guard samples.count > 16_000 * 2 else { return ([], [:]) }   // moins de 2 s : rien à séparer
         let result = try await manager.process(audio: samples)
-        return result.segments.map {
+        let turns = result.segments.map {
             Turn(speaker: "\($0.speakerId)", start: Double($0.startTimeSeconds), end: Double($0.endTimeSeconds))
         }
+        // Empreinte de chaque voix : moyenne des vecteurs de ses passages, pondérée par la durée.
+        var sums: [String: [Float]] = [:], weights: [String: Float] = [:]
+        for segment in result.segments where !segment.embedding.isEmpty {
+            let id = "\(segment.speakerId)", w = max(segment.durationSeconds, 0.1)
+            if var sum = sums[id], sum.count == segment.embedding.count {
+                for i in sum.indices { sum[i] += segment.embedding[i] * w }
+                sums[id] = sum
+            } else {
+                sums[id] = segment.embedding.map { $0 * w }
+            }
+            weights[id, default: 0] += w
+        }
+        var embeddings: [String: [Float]] = [:]
+        for (id, sum) in sums { embeddings[id] = sum.map { $0 / (weights[id] ?? 1) } }
+        if embeddings.isEmpty, let database = result.speakerDatabase { embeddings = database }
+        return (turns, embeddings)
     }
 }
 
@@ -63,6 +79,7 @@ enum SpeakerIdentifier {
         let hasRemoteTrack = files.count > 1
 
         var labels: [String: String] = [:]   // « piste:voix » → étiquette affichée
+        var labelPrints: [String: [Float]] = [:]   // étiquette → empreinte vocale
         var next = 1
         var changed = false
         for (index, file) in files.enumerated() {
@@ -85,8 +102,9 @@ enum SpeakerIdentifier {
             }
 
             let turns: [SpeakerDiarizer.Turn]
+            let embeddings: [String: [Float]]
             do {
-                turns = try await SpeakerDiarizer.shared.turns(in: file.url, minSpeakers: minVoices, maxSpeakers: maxVoices)
+                (turns, embeddings) = try await SpeakerDiarizer.shared.turns(in: file.url, minSpeakers: minVoices, maxSpeakers: maxVoices)
             } catch {
                 print("Résumo : séparation des voix impossible : \(error)")
                 continue
@@ -111,13 +129,31 @@ enum SpeakerIdentifier {
                     }
                 }
                 segments[i].speaker = labels[key] ?? segments[i].speaker
+                if let label = labels[key], let print = embeddings[voice] { labelPrints[label] = print }
                 changed = true
             }
         }
         guard changed else { return }
         meeting.segments = TranscriptSegment.merged(segments)
+        meeting.voiceprints = labelPrints
         meeting.aiSpeakerNames = []
+        recognizeKnownVoices(meeting)
         await suggestNames(meeting)
+    }
+
+    /// Voix déjà connues (empreintes mémorisées) : « Intervenant 2 » devient directement « Mélissa ».
+    /// Ce nom est fiable (appris à partir d'une correction de l'utilisateur) : il n'est pas marqué « IA ».
+    static func recognizeKnownVoices(_ meeting: Meeting) {
+        var used = Set(meeting.speakers.filter { !$0.hasPrefix("Intervenant") })
+        // Les meilleures correspondances d'abord, pour ne pas donner le même nom deux fois.
+        let candidates = meeting.voiceprints
+            .filter { $0.key.hasPrefix("Intervenant") }
+            .compactMap { label, print in VoiceprintStore.match(print).map { (label, $0.name, $0.score) } }
+            .sorted { $0.2 > $1.2 }
+        for (label, name, _) in candidates where !used.contains(name) {
+            meeting.renameSpeaker(label, to: name, byAI: false, learnVoice: false)
+            used.insert(name)
+        }
     }
 
     /// Participants saisis, sans l'utilisateur lui-même.

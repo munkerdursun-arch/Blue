@@ -5,7 +5,7 @@ import SwiftUI
 /// Le bilan est rédigé par l'IA à partir des notes de la semaine, puis gardé en cache sur l'appareil.
 struct WeekReviewView: View {
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
+    @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
     @State private var text = ""
     @State private var working = false
     @State private var errorText: String?

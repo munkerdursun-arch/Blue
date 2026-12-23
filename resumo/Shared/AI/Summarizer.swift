@@ -129,6 +129,7 @@ enum Summarizer {
                           instructions: String = "") async throws -> SummaryResult {
         let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw ResumoError.nothingToSummarize }
+        let instructions = [instructions, vocabularyHint].filter { !$0.isEmpty }.joined(separator: "\n")
         if await local() {
             return try await LocalSummarizer.summarize(text, attendees: attendees, language: outputLanguage,
                                                        recordedAt: recordedAt, folderNames: folderNames,
@@ -287,6 +288,13 @@ enum Summarizer {
         return try await session.respond(to: prompt, options: GenerationOptions(temperature: 0.5)).content
     }
 
+    /// Orthographe exacte des noms propres et termes du vocabulaire personnel.
+    static var vocabularyHint: String {
+        let words = AppSettings.vocabulary
+        guard !words.isEmpty else { return "" }
+        return "Orthographe exacte des noms propres et termes à utiliser (la transcription peut les avoir déformés) : \(words.joined(separator: ", "))."
+    }
+
     // MARK: - Rédaction libre (« Combiner des notes », « Ta semaine »)
 
     /// Rédige un document à partir d'un matériau déjà préparé (résumés de plusieurs notes…).
@@ -297,6 +305,7 @@ enum Summarizer {
         let system = """
             Tu rédiges un document à partir de plusieurs notes vocales et réunions de l'utilisateur.
             \(instruction)
+            \(vocabularyHint)
             N'invente aucune information absente des notes. Ne mélange pas des sujets différents.
             Rédige en \(language.promptName). Réponds uniquement avec le document, en Markdown simple.
             """
@@ -309,6 +318,18 @@ enum Summarizer {
         if material.count > directLimit { material = String(material.prefix(directLimit)) }
         let session = LanguageModelSession(instructions: system)
         return try await session.respond(to: material, options: GenerationOptions(temperature: 0.4)).content
+    }
+
+    /// Réponse courte (un mot, un nom, une phrase) : détection de projet, résumé en direct…
+    static func quick(system: String, user: String, temperature: Double = 0.2) async throws -> String {
+        if await local() {
+            return try await LocalLLM.chat(system: system, user: String(user.prefix(LocalLLM.directLimit)), temperature: temperature)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let reason = appleUnavailableReason { throw ResumoError.aiUnavailable(reason) }
+        let session = LanguageModelSession(instructions: system)
+        return try await session.respond(to: String(user.prefix(directLimit)), options: GenerationOptions(temperature: temperature))
+            .content.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: - Assistant

@@ -5,10 +5,11 @@ import SwiftUI
 /// Utilisée telle quelle sur iPhone (dans une NavigationStack).
 struct LibraryView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
+    @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
     @Query(sort: [SortDescriptor(\Folder.sortIndex), SortDescriptor(\Folder.createdAt)]) private var folders: [Folder]
 
     @State private var search = ""
+    @State private var filters = SearchFilters()
     @State private var editingFolder: Folder?
     @State private var creatingFolder = false
     var recorder = RecordingController.shared
@@ -16,9 +17,11 @@ struct LibraryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if !search.isEmpty {
+                if !search.isEmpty || filters.isActive {
+                    SearchFilterBar(filters: $filters, notes: notes, folders: folders)
                     searchResults
                 } else {
+                    if !notes.isEmpty { SearchFilterBar(filters: $filters, notes: notes, folders: folders) }
                     if notes.isEmpty { emptyHeader }
                     if let error = recorder.lastError, !recorder.isBusy {
                         Banner(text: error, systemImage: "exclamationmark.triangle")
@@ -128,12 +131,19 @@ struct LibraryView: View {
     }
 
     private var searchResults: some View {
-        let results = MeetingSearch.filter(notes, query: search)
+        let results = MeetingSearch.smart(notes, query: search, filters: filters)
         return VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "\(results.count) résultat\(results.count > 1 ? "s" : "")")
-            ForEach(results) { note in
+            SectionHeader(title: "\(results.exact.count) résultat\(results.exact.count > 1 ? "s" : "")")
+            ForEach(results.exact) { note in
                 NavigationLink(value: note) { NoteCard(note: note, folders: folders, highlight: search) }
                     .buttonStyle(.plain)
+            }
+            if !results.related.isEmpty {
+                SectionHeader(title: "Proches par le sens")
+                ForEach(results.related) { note in
+                    NavigationLink(value: note) { NoteCard(note: note, folders: folders) }
+                        .buttonStyle(.plain)
+                }
             }
         }
     }
@@ -182,6 +192,7 @@ struct NoteCard: View {
                         Text(note.title.isEmpty ? "Sans titre" : note.title)
                             .font(.headline).foregroundStyle(.primary).lineLimit(1)
                         if note.isFavorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow) }
+                        if note.isLocked { Image(systemName: "lock.fill").font(.caption).foregroundStyle(.secondary) }
                     }
                     HStack(spacing: 5) {
                         Text(note.createdAt, format: .dateTime.day().month(.abbreviated).hour().minute())
@@ -215,6 +226,7 @@ struct NoteCard: View {
     private var chips: [String] { note.tags + (note.folderID.isEmpty ? [] : [note.folderID]) }
 
     private var snippet: String {
+        if note.isLocked { return "" }
         if !highlight.isEmpty, !note.summary.localizedStandardContains(highlight),
            let line = note.transcriptText.split(separator: "\n").first(where: { $0.localizedStandardContains(highlight) }) {
             return "« \(line.trimmingCharacters(in: .whitespaces)) »"
@@ -247,9 +259,65 @@ struct NoteContextMenu: View {
                 Button { note.folderID = folder.id.uuidString; try? context.save() } label: { Label(folder.name, systemImage: folder.symbol) }
             }
         } label: { Label("Déplacer vers…", systemImage: "folder") }
+        Button { note.isLocked.toggle(); try? context.save() } label: {
+            Label(note.isLocked ? "Ne plus verrouiller" : "Verrouiller (Face ID)", systemImage: note.isLocked ? "lock.open" : "lock")
+        }
         Button(role: .destructive) {
-            context.delete(note)
+            note.deletedAt = Date()
             try? context.save()
-        } label: { Label("Supprimer", systemImage: "trash") }
+        } label: { Label("Mettre à la corbeille", systemImage: "trash") }
+    }
+}
+
+/// Barre de filtres : personne, période, dossier, projet, tâches ouvertes.
+struct SearchFilterBar: View {
+    @Binding var filters: SearchFilters
+    let notes: [Meeting]
+    let folders: [Folder]
+
+    var body: some View {
+        let people = PeopleIndex.names(in: notes)
+        let projects = Array(Set(notes.map(\.project).filter { !$0.isEmpty })).sorted()
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Menu {
+                    Button("Tout le monde") { filters.person = "" }
+                    ForEach(people, id: \.self) { name in Button(name) { filters.person = name } }
+                } label: { chip(filters.person.isEmpty ? "Personne" : filters.person, "person", active: !filters.person.isEmpty) }
+                Menu {
+                    ForEach(SearchFilters.Period.allCases) { p in Button(p.label) { filters.period = p } }
+                } label: { chip(filters.period == .any ? "Date" : filters.period.label, "calendar", active: filters.period != .any) }
+                if !folders.isEmpty {
+                    Menu {
+                        Button("Tous les dossiers") { filters.folderID = "" }
+                        ForEach(folders) { f in Button(f.name) { filters.folderID = f.id.uuidString } }
+                    } label: {
+                        chip(folders.first { $0.id.uuidString == filters.folderID }?.name ?? "Dossier", "folder", active: !filters.folderID.isEmpty)
+                    }
+                }
+                if !projects.isEmpty {
+                    Menu {
+                        Button("Tous les projets") { filters.project = "" }
+                        ForEach(projects, id: \.self) { p in Button(p) { filters.project = p } }
+                    } label: { chip(filters.project.isEmpty ? "Projet" : filters.project, "square.stack.3d.up", active: !filters.project.isEmpty) }
+                }
+                Button { filters.onlyOpenTasks.toggle() } label: { chip("Tâches ouvertes", "checkmark.circle", active: filters.onlyOpenTasks) }
+                    .buttonStyle(.plain)
+                if filters.isActive {
+                    Button { filters = SearchFilters() } label: { chip("Effacer", "xmark", active: false) }
+                        .buttonStyle(.plain)
+                }
+            }
+        }
+        .menuStyle(.borderlessButton)
+    }
+
+    private func chip(_ text: String, _ symbol: String, active: Bool) -> some View {
+        Label(text, systemImage: symbol)
+            .font(.caption.weight(.medium))
+            .lineLimit(1)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(active ? Theme.accent.opacity(0.22) : Color.secondary.opacity(0.12), in: Capsule())
+            .foregroundStyle(active ? Theme.accent : .primary)
     }
 }

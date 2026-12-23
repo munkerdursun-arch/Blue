@@ -8,7 +8,7 @@ import AppKit
 /// d'enregistrer aussi la vidéo de l'écran. Rempli d'après la réunion du calendrier en cours.
 struct RecordingSetupView: View {
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
+    @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
 
     @State private var title = ""
     @State private var participants: [Participant] = []

@@ -62,6 +62,22 @@ final class Meeting {
     var participantsJSON: String = "[]"
     /// Moteur qui a produit le résumé (« apple », « local:gemma4:12b »).
     var aiEngine: String = ""
+    /// Empreinte vocale moyenne de chaque intervenant : [nom: vecteur] en JSON (reconnaissance d'une réunion à l'autre).
+    var voiceprintsJSON: String = "{}"
+    /// Corbeille : date de suppression (nil = note active). Supprimée définitivement après 30 jours.
+    var deletedAt: Date? = nil
+    /// Note protégée par Face ID / code.
+    var isLocked: Bool = false
+    /// Projet principal détecté par l'IA (ex. « Memora »).
+    var project: String = ""
+    /// Moment de l'audio (secondes) d'où vient chaque point clé, -1 si inconnu.
+    var keyPointTimesJSON: String = "[]"
+    /// Notes écrites et photos prises pendant l'enregistrement : [TimedNote] en JSON.
+    var timedNotesJSON: String = "[]"
+    /// Photos prises pendant l'enregistrement (JPEG), dans l'ordre de TimedNote.photoIndex.
+    @Attribute(.externalStorage) var photosData: Data?
+    /// Durée du traitement (transcription + résumé), en secondes : écran Diagnostic.
+    var processingSeconds: Double = 0
 
     /// Audio compressé (AAC). Stocké hors de la base et synchronisé en pièce jointe iCloud.
     @Attribute(.externalStorage) var micAudio: Data?
@@ -143,6 +159,31 @@ final class Meeting {
 
     var openTaskCount: Int { actionItems.filter { !$0.done }.count }
 
+    var voiceprints: [String: [Float]] {
+        get { JSONCoding.decode(voiceprintsJSON) ?? [:] }
+        set { voiceprintsJSON = JSONCoding.encode(newValue) }
+    }
+
+    var keyPointTimes: [Double] {
+        get { JSONCoding.decode(keyPointTimesJSON) ?? [] }
+        set { keyPointTimesJSON = JSONCoding.encode(newValue) }
+    }
+
+    var timedNotes: [TimedNote] {
+        get { JSONCoding.decode(timedNotesJSON) ?? [] }
+        set { timedNotesJSON = JSONCoding.encode(newValue) }
+    }
+
+    var photos: [Data] {
+        get {
+            guard let photosData else { return [] }
+            return (try? PropertyListDecoder().decode([Data].self, from: photosData)) ?? []
+        }
+        set { photosData = newValue.isEmpty ? nil : try? PropertyListEncoder().encode(newValue) }
+    }
+
+    var isDeleted: Bool { deletedAt != nil }
+
     /// « #Budget Projet » → « budget projet » : tags en minuscules, sans #.
     static func normalizeTag(_ raw: String) -> String {
         raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -158,13 +199,21 @@ final class Meeting {
 
     /// Renomme un intervenant partout dans la transcription. Donner le nom d'un autre
     /// intervenant fusionne les deux. Un nom choisi à la main n'est plus « proposé par l'IA ».
-    func renameSpeaker(_ old: String, to new: String, byAI: Bool = false) {
+    func renameSpeaker(_ old: String, to new: String, byAI: Bool = false, learnVoice: Bool = true) {
         let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != old else { return }
         segments = segments.map { seg in
             var s = seg
             if s.speaker == old { s.speaker = trimmed }
             return s
+        }
+        // Empreinte vocale : suit le nouveau nom ; un nom donné à la main est mémorisé
+        // pour reconnaître cette voix dans les prochaines réunions.
+        var prints = voiceprints
+        if let print = prints.removeValue(forKey: old) {
+            prints[trimmed] = prints[trimmed].map { VoiceprintStore.average($0, print) } ?? print
+            voiceprints = prints
+            if !byAI && learnVoice { VoiceprintStore.learn(name: trimmed, embedding: print) }
         }
         var ai = aiSpeakerNames.filter { $0 != old && $0 != trimmed }
         if byAI { ai.append(trimmed) }
@@ -221,6 +270,11 @@ final class Meeting {
                 lines.append(text)
             }
         }
+        let notes = timedNotes.compactMap { note -> String? in
+            let text = [note.text, note.ocrText].filter { !$0.isEmpty }.joined(separator: " — ")
+            return text.isEmpty ? nil : "[\(note.photoIndex == nil ? "Note écrite" : "Photo") à \(TimeFormat.clock(note.time))] \(text)"
+        }
+        if !notes.isEmpty { lines.append("\nNotes prises pendant l'enregistrement :\n" + notes.joined(separator: "\n")) }
         return lines.joined(separator: "\n")
     }
 

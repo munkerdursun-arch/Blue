@@ -28,6 +28,7 @@ enum FileTranscriber {
         try await SpeechSupport.ensureInstalled(transcriber)
 
         let analyzer = SpeechAnalyzer(modules: [transcriber])
+        await SpeechSupport.applyVocabulary(to: analyzer)
         let file = try AVAudioFile(forReading: url)
 
         async let segments = collect(transcriber, speaker: speaker)

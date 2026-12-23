@@ -98,7 +98,7 @@ enum MacSection: Hashable {
 
 struct MacRootView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
+    @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
     @Query(sort: [SortDescriptor(\Folder.sortIndex), SortDescriptor(\Folder.createdAt)]) private var folders: [Folder]
     @State private var recorder = RecordingController.shared
     @State private var router = AppRouter.shared
@@ -279,7 +279,7 @@ struct MenuBarIcon: View {
 struct MenuBarContent: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
-    @Query(sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
+    @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
     var recorder = RecordingController.shared
     var dictation = DictationController.shared
 

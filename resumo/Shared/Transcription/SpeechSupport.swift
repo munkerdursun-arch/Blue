@@ -38,8 +38,17 @@ enum SpeechSupport {
             locale: locale,
             transcriptionOptions: [],
             reportingOptions: live ? [.volatileResults] : [],
-            attributeOptions: [.audioTimeRange]
+            attributeOptions: [.audioTimeRange, .transcriptionConfidence]
         )
+    }
+
+    /// Vocabulaire personnel (noms de produits, de personnes, jargon) : aide la reconnaissance.
+    static func applyVocabulary(to analyzer: SpeechAnalyzer) async {
+        let words = AppSettings.vocabulary
+        guard !words.isEmpty else { return }
+        let context = AnalysisContext()
+        context.contextualStrings = [.general: words]
+        try? await analyzer.setContext(context)
     }
 
     /// Découpe un résultat en morceaux courts, d'après l'horodatage de chaque mot : à chaque
@@ -51,14 +60,18 @@ enum SpeechSupport {
         var text = ""
         var start: Double?
         var end = 0.0
+        var confidences: [Double] = []
 
         func flush() {
             let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if !clean.isEmpty, let s = start {
-                pieces.append(TranscriptSegment(start: s, end: max(end, s), text: clean, speaker: speaker))
+                var piece = TranscriptSegment(start: s, end: max(end, s), text: clean, speaker: speaker)
+                if !confidences.isEmpty { piece.confidence = confidences.reduce(0, +) / Double(confidences.count) }
+                pieces.append(piece)
             }
             text = ""
             start = nil
+            confidences = []
         }
 
         for run in result.text.runs {
@@ -72,6 +85,8 @@ enum SpeechSupport {
                     end = max(end, e)
                 }
             }
+            if let confidence = run.transcriptionConfidence,
+               !piece.trimmingCharacters(in: .whitespaces).isEmpty { confidences.append(confidence) }
             text += piece
             let trimmed = text.trimmingCharacters(in: .whitespaces)
             if let last = trimmed.last, ".?!…".contains(last), start != nil { flush() }

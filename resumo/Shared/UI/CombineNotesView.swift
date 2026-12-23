@@ -41,7 +41,7 @@ enum CombineKind: String, CaseIterable, Identifiable {
 struct CombineNotesView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
+    @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
 
     @State private var selected: Set<UUID> = []
     @State private var kind: CombineKind = .projectReview

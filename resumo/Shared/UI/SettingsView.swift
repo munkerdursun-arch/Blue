@@ -41,6 +41,19 @@ struct SettingsView: View {
     }
     #endif
 
+    @AppStorage(SettingsKey.vocabulary) private var vocabulary = ""
+    @AppStorage(SettingsKey.appLock) private var appLock = false
+    @AppStorage(SettingsKey.multilingual) private var multilingual = false
+    @AppStorage(SettingsKey.liveSummary) private var liveSummary = true
+    @State private var showVoices = false
+    @State private var showStorage = false
+    @State private var showDiagnostics = false
+
+    /// Feuille avec barre de navigation et bouton de fermeture.
+    private func sheetStack<V: View>(_ close: String, @ViewBuilder _ content: () -> V) -> some View {
+        SheetContainer(close: close, content: content())
+    }
+
     var body: some View {
         Form {
             #if os(macOS)
@@ -172,12 +185,40 @@ struct SettingsView: View {
                 Text("Le moteur Apple transcrit en direct : la note est prête quelques secondes après l'arrêt. Whisper sert pour les langues que le moteur Apple ne gère pas et pour le mode « Auto » ; il travaille après l'enregistrement et son modèle est téléchargé puis optimisé la 1re fois (plusieurs minutes). « Toujours utiliser Whisper » est donc beaucoup plus lent : à laisser désactivé pour le français et l'anglais.")
             }
 
-            Section("Confidentialité") {
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Vocabulaire personnel")
+                    TextEditor(text: $vocabulary)
+                        .font(.callout)
+                        .frame(minHeight: 70)
+                        .scrollContentBackground(.hidden)
+                        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                }
+                Button("Voix mémorisées (\(VoiceprintStore.all().count))") { showVoices = true }
+                Toggle("Réunions en plusieurs langues (français, turc, anglais)", isOn: $multilingual)
+                Toggle("Résumé en direct pendant l'enregistrement", isOn: $liveSummary)
+            } header: {
+                Text("Reconnaissance")
+            } footer: {
+                Text("Un terme par ligne : noms de produits, de clients, sigles. Ils sont mieux reconnus et bien orthographiés dans les résumés. Les voix sont apprises quand tu renommes un intervenant ; elles restent sur cet appareil.")
+            }
+
+            Section {
+                Toggle("Verrouiller Résumo avec Face ID", isOn: $appLock)
+                Button("Stockage, sauvegarde et corbeille") { showStorage = true }
+                Button("Diagnostic") { showDiagnostics = true }
                 Label("Audio, transcriptions et résumés restent sur tes appareils et dans ton iCloud privé. Aucun serveur tiers.", systemImage: "lock.shield")
                     .font(.callout)
+            } header: {
+                Text("Confidentialité et fiabilité")
+            } footer: {
+                Text("Siri demande toujours que l'appareil soit déverrouillé avant de lire tes notes, et ne lit jamais une note verrouillée.")
             }
         }
         .formStyle(.grouped)
+        .sheet(isPresented: $showVoices) { sheetStack("OK") { VoicesView() } }
+        .sheet(isPresented: $showStorage) { sheetStack("OK") { StorageView() } }
+        .sheet(isPresented: $showDiagnostics) { sheetStack("OK") { DiagnosticsView() } }
         .sheet(isPresented: $showTemplates) {
             NavigationStack {
                 TemplatesView()
@@ -199,5 +240,53 @@ struct SettingsView: View {
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 560)
         #endif
+    }
+}
+
+/// Feuille avec NavigationStack et bouton « OK ».
+struct SheetContainer<Content: View>: View {
+    let close: String
+    let content: Content
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            content.toolbar { ToolbarItem(placement: .confirmationAction) { Button(close) { dismiss() } } }
+        }
+        #if os(macOS)
+        .frame(minWidth: 520, minHeight: 520)
+        #endif
+    }
+}
+
+/// Voix mémorisées : liste et oubli.
+struct VoicesView: View {
+    @State private var entries = VoiceprintStore.all()
+
+    var body: some View {
+        List {
+            if entries.isEmpty {
+                ContentUnavailableView("Aucune voix mémorisée", systemImage: "waveform.badge.person.crop",
+                                       description: Text("Dans une note, onglet Transcription, renomme « Intervenant 2 » en « Mélissa » : sa voix sera reconnue aux prochaines réunions."))
+            }
+            ForEach(entries.keys.sorted(), id: \.self) { name in
+                HStack {
+                    Image(systemName: "person.wave.2").foregroundStyle(Theme.accent)
+                    VStack(alignment: .leading) {
+                        Text(name)
+                        if let e = entries[name] {
+                            Text("Apprise sur \(e.samples) réunion\(e.samples > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Button(role: .destructive) {
+                        VoiceprintStore.forget(name)
+                        entries = VoiceprintStore.all()
+                    } label: { Image(systemName: "trash") }
+                    .buttonStyle(.borderless)
+                }
+            }
+        }
+        .navigationTitle("Voix mémorisées")
     }
 }

@@ -50,6 +50,14 @@ final class RecordingController {
     private(set) var isRecordingScreen = false
     /// Affiche l'écran de préparation (participants, vidéo de l'écran) avant de démarrer.
     var showSetup = false
+    /// Notes écrites et photos prises pendant l'enregistrement.
+    private(set) var timedNotes: [TimedNote] = []
+    private(set) var photos: [Data] = []
+    /// Résumé en direct, mis à jour toutes les ~3 minutes.
+    private(set) var liveSummary = ""
+    private(set) var liveSummaryUpdating = false
+    private var liveSummaryChars = 0
+    private var watchdog: Task<Void, Never>?
 
     /// Ouvre l'écran de préparation ; l'enregistrement démarre depuis celui-ci.
     func requestSetup() {
@@ -107,6 +115,10 @@ final class RecordingController {
         volatileText = [:]
         levels = Array(repeating: 0, count: 48)
         highlights = []
+        timedNotes = []
+        photos = []
+        liveSummary = ""
+        liveSummaryChars = 0
         isPaused = false
         pausedTotal = 0
         pauseStartedAt = nil
@@ -178,6 +190,75 @@ final class RecordingController {
         #if os(iOS)
         LiveActivityManager.start(title: title.isEmpty ? "Réunion" : title, startDate: startDate ?? Date())
         #endif
+        startWatchdog()
+    }
+
+    // MARK: - Sécurité des longs enregistrements, résumé en direct
+
+    /// Toutes les 30 s : sauvegarde de secours du texte reconnu (récupéré si l'app s'arrête),
+    /// résumé en direct toutes les ~3 min, arrêt propre si la batterie est presque vide.
+    private func startWatchdog() {
+        watchdog?.cancel()
+        watchdog = Task { @MainActor [weak self] in
+            var tick = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard let self, self.phase == .recording else { return }
+                tick += 1
+                RecoveryStore.save(title: self.title, start: self.startDate ?? Date(), language: self.language,
+                                   segments: self.liveSegments, notes: self.timedNotes)
+                if AppSettings.liveSummary, tick % 6 == 0 { await self.refreshLiveSummary() }
+                #if os(iOS)
+                if BatteryGuard.isCritical {
+                    self.lastError = "Batterie presque vide : l'enregistrement a été arrêté et sauvegardé."
+                    await self.stop()
+                    return
+                }
+                #endif
+            }
+        }
+    }
+
+    /// Résumé de tout ce qui a été dit jusqu'ici (si au moins ~400 nouveaux caractères).
+    func refreshLiveSummary(force: Bool = false) async {
+        let text = liveSegments.map(\.text).joined(separator: " ")
+        guard !liveSummaryUpdating, force || text.count - liveSummaryChars >= 400, text.count > 200 else { return }
+        liveSummaryUpdating = true
+        defer { liveSummaryUpdating = false }
+        let system = "Tu suis une réunion en direct. Résume ce qui a été dit jusqu'ici en 3 à 5 puces très courtes (sujets, décisions, tâches). \(Summarizer.vocabularyHint) Rédige en \(AppSettings.summaryLanguage.promptName)."
+        if let summary = try? await Summarizer.quick(system: system, user: text) {
+            liveSummary = summary
+            liveSummaryChars = text.count
+        }
+    }
+
+    /// « Qu'est-ce que j'ai manqué ? » : ce qui a été dit pendant les `minutes` dernières minutes.
+    func whatDidIMiss(minutes: Double) async -> String {
+        let from = elapsed() - minutes * 60
+        let recent = liveSegments.filter { $0.end >= from }
+        let text = recent.map { "\($0.speaker) : \($0.text)" }.joined(separator: "\n")
+        guard text.count > 40 else { return "Rien d'important n'a été dit pendant ces \(Int(minutes)) minutes." }
+        let system = "On te donne ce qui vient d'être dit dans une réunion. Explique en 2 à 4 puces très courtes ce qui s'est passé, pour quelqu'un qui a décroché un moment : sujet, décision, question posée. Rédige en \(AppSettings.summaryLanguage.promptName)."
+        return (try? await Summarizer.quick(system: system, user: text)) ?? "Résumé impossible pour le moment."
+    }
+
+    /// Note écrite pendant l'enregistrement.
+    func addNote(_ text: String) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard phase == .recording, !clean.isEmpty else { return }
+        timedNotes.append(TimedNote(time: elapsed(), text: clean))
+    }
+
+    /// Photo prise pendant l'enregistrement (tableau blanc, diapositive) ; son texte est lu sur l'appareil.
+    func addPhoto(_ data: Data, caption: String = "") {
+        guard phase == .recording, let jpeg = ImageText.compressed(data) else { return }
+        photos.append(jpeg)
+        let note = TimedNote(time: elapsed(), text: caption, photoIndex: photos.count - 1)
+        timedNotes.append(note)
+        Task { @MainActor in
+            let text = await ImageText.recognize(jpeg)
+            if let i = self.timedNotes.firstIndex(where: { $0.id == note.id }) { self.timedNotes[i].ocrText = text }
+        }
     }
 
     // MARK: - Pendant l'enregistrement
@@ -247,6 +328,10 @@ final class RecordingController {
         if meeting.title.isEmpty { meeting.title = Self.defaultTitle(for: meeting.createdAt) }
         meeting.duration = duration
         meeting.highlights = highlights
+        meeting.timedNotes = timedNotes
+        meeting.photos = photos
+        watchdog?.cancel()
+        RecoveryStore.clear()
         if let category {
             meeting.category = category
             meeting.autoCategory = false
@@ -287,8 +372,9 @@ final class RecordingController {
                 for await part in group { segments += part }
             }
             if segments.count < provisional.count { segments = provisional }
+            // Réunion en plusieurs langues : Whisper retranscrit les fichiers en détectant la langue.
             await MeetingProcessor.process(meeting, files: files,
-                                           liveSegments: live ? segments : nil,
+                                           liveSegments: live && !AppSettings.multilingual ? segments : nil,
                                            context: context) { _ in }
             #if os(macOS)
             // Vidéo de l'écran : on y ajoute ta voix (micro sans écho) au son du Mac.
@@ -308,11 +394,14 @@ final class RecordingController {
         #if os(iOS)
         LiveActivityManager.end()
         #endif
+        RecoveryStore.clear()
         cleanUp()
         phase = .idle
     }
 
     private func cleanUp() {
+        watchdog?.cancel()
+        watchdog = nil
         sources = []
         transcribers = []
         files = []
@@ -357,6 +446,8 @@ enum MeetingProcessor {
         // iOS : demande un délai pour finir si l'appli passe en arrière-plan.
         let background = BackgroundWork("Résumo – transcription")
         defer { background.end() }
+        let startedAt = Date()
+        defer { meeting.processingSeconds = Date().timeIntervalSince(startedAt) }
 
         meeting.status = .processing
         meeting.errorMessage = ""
@@ -375,7 +466,7 @@ enum MeetingProcessor {
                     } else {
                         progress(files.count > 1 ? "Transcription \(index + 1)/\(files.count)…" : "Transcription…")
                     }
-                    let result = try await FileTranscriber.transcribe(url: file.url, language: meeting.language, speaker: file.speaker)
+                    let result = try await FileTranscriber.transcribe(url: file.url, language: AppSettings.multilingual ? .auto : meeting.language, speaker: file.speaker)
                     all += result.segments
                     engine = result.engine
                 }
@@ -443,7 +534,7 @@ enum MeetingProcessor {
         guard !RecordingController.shared.isBusy else { return }
         let all = (try? context.fetch(FetchDescriptor<Meeting>())) ?? []
         let stuck = all.filter {
-            $0.status == .processing && !active.contains($0.id) && $0.sourceDevice == Meeting.currentDevice
+            $0.status == .processing && !active.contains($0.id) && $0.sourceDevice == Meeting.currentDevice && $0.deletedAt == nil
         }
         for meeting in stuck { await resume(meeting, context: context) }
     }
@@ -506,10 +597,17 @@ enum MeetingProcessor {
             await addReminders(for: meeting)
         }
 
+        // Sources : chaque point clé renvoie au passage de l'audio d'où il vient.
+        KeyPointSources.compute(for: meeting)
+        // Projet principal (Memora, Résumo…), en réutilisant les noms déjà connus.
+        let all = (try? context.fetch(FetchDescriptor<Meeting>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
+        await ProjectIndex.detect(for: meeting, known: ProjectIndex.all(in: all).map(\.name))
+        try? context.save()
+
         // Siri IA : la note (titre, résumé, tâches) devient trouvable par Siri.
         await SiriBridge.reindex()
         // Grand widget « Tâches ».
-        WidgetSync.publish((try? context.fetch(FetchDescriptor<Meeting>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? [])
+        WidgetSync.publish((try? context.fetch(FetchDescriptor<Meeting>(predicate: #Predicate { $0.deletedAt == nil }, sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? [])
     }
 
     /// Crée un rappel Apple pour chaque tâche datée qui n'en a pas encore.
@@ -537,7 +635,7 @@ enum MeetingProcessor {
         let recent = Date().addingTimeInterval(-14 * 24 * 3600)
         let all = (try? context.fetch(FetchDescriptor<Meeting>())) ?? []
         let todo = all.filter {
-            $0.sourceDevice != "Mac" && $0.status == .ready && !$0.segments.isEmpty
+            $0.sourceDevice != "Mac" && $0.status == .ready && !$0.segments.isEmpty && $0.deletedAt == nil
                 && !$0.aiEngine.hasPrefix("local") && $0.createdAt > recent && !active.contains($0.id)
         }.sorted { $0.createdAt > $1.createdAt }
         for meeting in todo {

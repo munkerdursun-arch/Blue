@@ -4,7 +4,7 @@ import SwiftUI
 /// Toutes les tâches de toutes les notes, groupées par échéance.
 struct TasksView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
+    @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
     @State private var showDone = false
     @State private var editing: TaskRef?
 

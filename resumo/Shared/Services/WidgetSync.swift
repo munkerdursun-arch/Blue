@@ -19,7 +19,7 @@ final class AppRouter {
 enum WidgetSync {
     /// Applique les tâches cochées dans le widget, puis republie la liste.
     static func refresh(context: ModelContext) {
-        let meetings = (try? context.fetch(FetchDescriptor<Meeting>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? []
+        let meetings = (try? context.fetch(FetchDescriptor<Meeting>(predicate: #Predicate { $0.deletedAt == nil }, sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? []
         let completed = Set(TaskWidgetStore.consumeCompleted())
         if !completed.isEmpty {
             for meeting in meetings where meeting.actionItems.contains(where: { completed.contains($0.id.uuidString) }) {

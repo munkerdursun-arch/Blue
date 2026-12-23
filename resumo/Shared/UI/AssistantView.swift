@@ -39,10 +39,19 @@ enum AssistantEngine {
         if words.isEmpty {
             ranked = Array(notes.prefix(5))
         } else {
-            ranked = notes.map { ($0, score($0, words: words)) }
+            let byWords = notes.map { ($0, score($0, words: words)) }
                 .filter { $0.1 >= 1 }
                 .sorted { $0.1 > $1.1 }
                 .prefix(5).map(\.0)
+            // Complète par le sens (« tarif » ↔ « prix ») si les mots-clés trouvent peu de notes.
+            var merged = Array(byWords)
+            if merged.count < 5 {
+                let pool = notes.prefix(150).filter { n in !merged.contains { $0.id == n.id } }
+                for hit in SemanticSearch.rank(Array(pool), query: question, limit: 5 - merged.count) {
+                    merged.append(hit.note)
+                }
+            }
+            ranked = merged
         }
         let perNote = contextBudget / max(ranked.count, 1)
         let text = ranked.map { note -> String in
@@ -74,7 +83,7 @@ enum AssistantEngine {
 /// Assistant : pose des questions sur toutes tes notes (ou une seule).
 struct AssistantView: View {
     var scope: Meeting? = nil
-    @Query(sort: \Meeting.createdAt, order: .reverse) private var allNotes: [Meeting]
+    @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse) private var allNotes: [Meeting]
     @Environment(\.dismiss) private var dismiss
 
     struct Exchange: Identifiable {

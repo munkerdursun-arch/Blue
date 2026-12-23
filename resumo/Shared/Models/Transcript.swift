@@ -9,6 +9,8 @@ struct TranscriptSegment: Codable, Hashable, Identifiable, Sendable {
     var speaker: String
     /// Piste d'origine (0 = micro, 1 = son du Mac), pour refaire la séparation des voix.
     var source: Int? = nil
+    /// Confiance moyenne de la reconnaissance (0–1), si le moteur la fournit : passages douteux surlignés.
+    var confidence: Double? = nil
 
     /// Recolle les morceaux consécutifs d'une même voix (pause courte, texte raisonnable)
     /// pour que la transcription reste lisible.
@@ -17,6 +19,12 @@ struct TranscriptSegment: Codable, Hashable, Identifiable, Sendable {
         for segment in list.sorted(by: { $0.start < $1.start }) {
             if var last = out.last, last.speaker == segment.speaker, last.source == segment.source,
                segment.start - last.end <= maxGap, last.text.count + segment.text.count <= maxLength {
+                if let a = last.confidence, let b = segment.confidence {
+                    let wa = Double(last.text.count), wb = Double(segment.text.count)
+                    last.confidence = (a * wa + b * wb) / max(wa + wb, 1)
+                } else {
+                    last.confidence = last.confidence ?? segment.confidence
+                }
                 last.text += " " + segment.text
                 last.end = max(last.end, segment.end)
                 out[out.count - 1] = last
@@ -26,6 +34,18 @@ struct TranscriptSegment: Codable, Hashable, Identifiable, Sendable {
         }
         return out
     }
+}
+
+/// Note écrite (ou photo) prise pendant l'enregistrement.
+struct TimedNote: Codable, Hashable, Identifiable, Sendable {
+    var id: UUID = UUID()
+    /// Secondes depuis le début de l'enregistrement.
+    var time: Double
+    var text: String = ""
+    /// Index dans Meeting.photos, nil pour une note écrite.
+    var photoIndex: Int? = nil
+    /// Texte lu sur la photo (Vision, sur l'appareil).
+    var ocrText: String = ""
 }
 
 /// Une tâche extraite par l'IA (ou ajoutée à la main).

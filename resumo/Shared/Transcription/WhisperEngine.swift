@@ -46,6 +46,12 @@ actor WhisperEngine {
         options.detectLanguage = (languageCode == nil)
         options.skipSpecialTokens = true
         options.chunkingStrategy = .vad   // découpe sur les silences : fichiers longs OK
+        // Vocabulaire personnel : donné à Whisper comme « contexte » pour l'orthographe des noms.
+        let vocabulary = AppSettings.vocabulary
+        if !vocabulary.isEmpty, let tokenizer = pipe.tokenizer {
+            options.promptTokens = tokenizer.encode(text: " " + vocabulary.joined(separator: ", "))
+                .filter { $0 < tokenizer.specialTokens.specialTokenBegin }
+        }
 
         let results = try await pipe.transcribe(audioPath: url.path, decodeOptions: options)
         return results
@@ -53,7 +59,9 @@ actor WhisperEngine {
             .compactMap { seg -> TranscriptSegment? in
                 let text = Self.clean(seg.text)
                 guard !text.isEmpty else { return nil }
-                return TranscriptSegment(start: Double(seg.start), end: Double(seg.end), text: text, speaker: speaker)
+                var segment = TranscriptSegment(start: Double(seg.start), end: Double(seg.end), text: text, speaker: speaker)
+                segment.confidence = min(1, max(0, exp(Double(seg.avgLogprob))))
+                return segment
             }
     }
 

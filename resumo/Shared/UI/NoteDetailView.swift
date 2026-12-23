@@ -30,6 +30,7 @@ struct NoteDetailView: View {
     @State private var openFormat: NoteFormat?
     @State private var askAssistant = false
     @State private var showTemplates = false
+    @State private var editingSegment: TranscriptSegment?
 
     @State private var translationTarget: MeetingLanguage = .french
     @State private var translationConfig: TranslationSession.Configuration?
@@ -38,6 +39,9 @@ struct NoteDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+                if !AppLock.shared.isReadable(meeting) {
+                    LockedNotePlaceholder(meeting: meeting)
+                } else {
                 statusBanners
                 tabPicker
                 switch tab {
@@ -47,6 +51,7 @@ struct NoteDetailView: View {
                 case .formats: FormatsGrid(meeting: meeting) { openFormat = $0 }
                 case .translation: translationTab
                 }
+                }
             }
             .padding(.horizontal)
             .padding(.bottom, player.isReady ? 110 : 30)
@@ -54,7 +59,7 @@ struct NoteDetailView: View {
             .frame(maxWidth: .infinity)
         }
         .themedBackground()
-        .overlay(alignment: .bottom) { if player.isReady { playerBar } }
+        .overlay(alignment: .bottom) { if player.isReady && AppLock.shared.isReadable(meeting) { playerBar } }
         .navigationTitle("")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -66,6 +71,15 @@ struct NoteDetailView: View {
         .sheet(item: $openFormat) { FormatResultView(meeting: meeting, format: $0) }
         .sheet(item: $editingTask) { item in TaskEditor(meeting: meeting, item: item) }
         .sheet(isPresented: $creatingTask) { TaskEditor(meeting: meeting, item: nil) }
+        .sheet(item: $editingSegment) { segment in
+            SegmentEditor(segment: segment, choices: speakerChoices(excluding: "")) { edited in
+                meeting.segments = meeting.segments.map { $0.id == edited.id ? edited : $0 }
+                save()
+            }
+        }
+        .task(id: meeting.segmentsJSON) {
+            player.speechRanges = meeting.segments.map { ($0.start, max($0.end, $0.start + 0.5)) }.sorted { $0.0 < $1.0 }
+        }
         .sheet(isPresented: $showTemplates) {
             NavigationStack {
                 TemplatesView()
@@ -93,14 +107,14 @@ struct NoteDetailView: View {
             Button("Annuler", role: .cancel) { newTag = "" }
         }
         .confirmationDialog("Supprimer cette note ?", isPresented: $confirmDelete) {
-            Button("Supprimer", role: .destructive) {
+            Button("Mettre à la corbeille", role: .destructive) {
                 player.tearDown()
-                context.delete(meeting)
+                meeting.deletedAt = Date()
                 save()
                 dismiss()
             }
         } message: {
-            Text("Elle sera supprimée de tous tes appareils (iCloud). Les rappels déjà créés restent dans l'app Rappels.")
+            Text("Elle reste 30 jours dans la corbeille (Réglages › Corbeille), puis elle est supprimée de tous tes appareils.")
         }
     }
 
@@ -410,23 +424,35 @@ struct NoteDetailView: View {
                     }
                 }
                 .padding(.bottom, 6)
+                if segments.contains(where: { ($0.confidence ?? 1) < Self.doubtThreshold }) {
+                    Label("Passages soulignés en orange : reconnaissance incertaine, à vérifier.", systemImage: "questionmark.circle")
+                        .font(.caption).foregroundStyle(.orange).padding(.bottom, 4)
+                }
                 ForEach(segments) { segment in
                     let isCurrent = player.isPlaying && player.currentTime >= segment.start && player.currentTime < max(segment.end, segment.start + 1)
                     let flagged = meeting.highlights.contains { $0 >= segment.start - 1 && $0 <= max(segment.end, segment.start + 1) }
-                    Button { player.seek(to: segment.start, play: true) } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 4) {
-                                Text("\(segment.speaker) · \(TimeFormat.clock(segment.start))")
-                                    .font(.caption.weight(.semibold)).foregroundStyle(color(for: segment.speaker))
-                                if flagged { Image(systemName: "flag.fill").font(.caption2).foregroundStyle(.orange) }
-                            }
-                            Text(segment.text).foregroundStyle(.primary).multilineTextAlignment(.leading)
+                    let doubtful = (segment.confidence ?? 1) < Self.doubtThreshold
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 4) {
+                            Text("\(segment.speaker) · \(TimeFormat.clock(segment.start))")
+                                .font(.caption.weight(.semibold)).foregroundStyle(color(for: segment.speaker))
+                            if flagged { Image(systemName: "flag.fill").font(.caption2).foregroundStyle(.orange) }
+                            if doubtful { Image(systemName: "questionmark.circle.fill").font(.caption2).foregroundStyle(.orange) }
+                            Spacer()
+                            segmentMenu(segment)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
-                        .background(isCurrent ? Theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 12))
+                        Button { player.seek(to: segment.start, play: true) } label: {
+                            Text(segment.text)
+                                .foregroundStyle(.primary)
+                                .multilineTextAlignment(.leading)
+                                .underline(doubtful, color: .orange)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                    .padding(10)
+                    .background(isCurrent ? Theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 12))
+                    .contextMenu { segmentActions(segment) }
                 }
                 if !meeting.engine.isEmpty {
                     Text("Moteur : \(meeting.engine)").font(.caption2).foregroundStyle(.tertiary).padding(.top, 8)
@@ -434,6 +460,52 @@ struct NoteDetailView: View {
             }
             .card(padding: 10)
         }
+    }
+
+    static let doubtThreshold = 0.5
+
+    /// Menu « … » d'une phrase : modifier, changer d'intervenant, lire.
+    private func segmentMenu(_ segment: TranscriptSegment) -> some View {
+        Menu { segmentActions(segment) } label: {
+            Image(systemName: "ellipsis.circle").font(.callout).foregroundStyle(.secondary)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+    }
+
+    @ViewBuilder private func segmentActions(_ segment: TranscriptSegment) -> some View {
+        Button { editingSegment = segment } label: { Label("Modifier le texte", systemImage: "pencil") }
+        Menu {
+            ForEach(speakerChoices(excluding: segment.speaker), id: \.self) { name in
+                Button(name) { assign(segment, to: name) }
+            }
+            Button { editingSegment = segment } label: { Label("Autre nom…", systemImage: "person.badge.plus") }
+        } label: { Label("Attribuer à…", systemImage: "person.2") }
+        Button { player.seek(to: segment.start, play: true) } label: { Label("Lire à partir d'ici", systemImage: "play") }
+        Button { addHighlight(at: segment.start) } label: { Label("Marquer ce moment", systemImage: "flag") }
+    }
+
+    /// Intervenants proposés : ceux de la transcription, les participants saisis et « Moi ».
+    private func speakerChoices(excluding current: String) -> [String] {
+        var names = meeting.speakers + meeting.participants.map(\.name) + ["Moi"]
+        if !AppSettings.myName.isEmpty { names.removeAll { $0 == AppSettings.myName } }
+        var seen: Set<String> = [current]
+        names = names.filter { seen.insert($0).inserted }
+        return names
+    }
+
+    private func assign(_ segment: TranscriptSegment, to name: String) {
+        meeting.segments = meeting.segments.map { s in
+            var copy = s
+            if copy.id == segment.id { copy.speaker = name }
+            return copy
+        }
+        save()
+    }
+
+    private func addHighlight(at time: Double) {
+        meeting.highlights = meeting.highlights + [time]
+        save()
     }
 
     // MARK: - Participants
@@ -599,6 +671,21 @@ struct NoteDetailView: View {
                 .padding(.horizontal, 18)
                 Button { player.skip(15) } label: { Image(systemName: "goforward.15").font(.title3) }
                 Spacer()
+                Menu {
+                    Picker("Vitesse", selection: Binding(get: { player.rate }, set: { player.rate = $0 })) {
+                        ForEach([Float(0.75), 1, 1.25, 1.5, 1.75, 2], id: \.self) { r in
+                            Text(r == 1 ? "Normale" : "×\(r.formatted(.number.precision(.fractionLength(0...2))))").tag(r)
+                        }
+                    }
+                    Toggle("Sauter les silences", isOn: Binding(get: { player.skipSilences }, set: { player.skipSilences = $0 }))
+                } label: {
+                    Text(player.rate == 1 ? "×1" : "×\(player.rate.formatted(.number.precision(.fractionLength(0...2))))")
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(player.skipSilences ? Theme.accent.opacity(0.2) : Color.secondary.opacity(0.15), in: Capsule())
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
                 Text(TimeFormat.clock(player.duration)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
@@ -832,5 +919,47 @@ struct TaskEditor: View {
         meeting.actionItems = items
         try? context.save()
         dismiss()
+    }
+}
+
+/// Modifier une phrase de la transcription : texte et intervenant.
+struct SegmentEditor: View {
+    @State var segment: TranscriptSegment
+    let choices: [String]
+    let onSave: (TranscriptSegment) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Intervenant") {
+                    Picker("Qui parle", selection: $segment.speaker) {
+                        ForEach(Array(Set(choices + [segment.speaker])).sorted(), id: \.self) { Text($0).tag($0) }
+                    }
+                    TextField("Ou un autre nom", text: $segment.speaker)
+                }
+                Section("Texte") {
+                    TextField("Texte", text: $segment.text, axis: .vertical).lineLimit(3...12)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Modifier la phrase")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Enregistrer") {
+                        // Une phrase corrigée à la main n'est plus « douteuse ».
+                        segment.confidence = nil
+                        segment.speaker = segment.speaker.trimmingCharacters(in: .whitespacesAndNewlines)
+                        onSave(segment)
+                        dismiss()
+                    }
+                    .disabled(segment.speaker.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 460, minHeight: 360)
+        #endif
     }
 }

@@ -21,13 +21,13 @@ import SwiftData
 enum SiriBridge {
     /// Notes triées de la plus récente à la plus ancienne.
     static func meetings(limit: Int = 500) -> [Meeting] {
-        var descriptor = FetchDescriptor<Meeting>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        var descriptor = FetchDescriptor<Meeting>(predicate: #Predicate { $0.deletedAt == nil && $0.isLocked == false }, sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         descriptor.fetchLimit = limit
         return (try? ModelStore.shared.mainContext.fetch(descriptor)) ?? []
     }
 
     static func meeting(id: UUID) -> Meeting? {
-        var descriptor = FetchDescriptor<Meeting>(predicate: #Predicate { $0.id == id })
+        var descriptor = FetchDescriptor<Meeting>(predicate: #Predicate { $0.id == id && $0.deletedAt == nil && $0.isLocked == false })
         descriptor.fetchLimit = 1
         return try? ModelStore.shared.mainContext.fetch(descriptor).first
     }
@@ -193,6 +193,8 @@ struct SiriDictateIntent: AppIntent {
 @AppIntent(.tool)
 struct SiriAskNotesIntent: AppIntent {
     static let title: LocalizedStringResource = "Interroger mes notes Résumo"
+    /// L'appareil doit être déverrouillé (Face ID / code) avant que Siri lise des notes.
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     static let description = IntentDescription("Répond à une question sur le contenu des réunions et notes vocales enregistrées dans Résumo (ce qui a été dit, décidé ou prévu, et par qui), en citant les notes utilisées.")
 
     @Parameter(title: "Question", description: "La question en langage naturel, par exemple « Qu'a dit Mélissa sur Memora ? » ou « Quand est prévue la vidéo de lancement ? ».")
@@ -215,6 +217,8 @@ struct SiriAskNotesIntent: AppIntent {
 @AppIntent(.tool)
 struct SiriMeetingSummaryIntent: AppIntent {
     static let title: LocalizedStringResource = "Lire le résumé d'une réunion"
+    /// L'appareil doit être déverrouillé (Face ID / code) avant que Siri lise des notes.
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     static let description = IntentDescription("Donne le résumé, les points clés et les tâches d'une réunion Résumo. Sans note précisée, utilise la plus récente.")
 
     @Parameter(title: "Note", description: "La réunion ou note vocale Résumo concernée. Laisser vide pour la dernière enregistrée.")
@@ -236,6 +240,8 @@ struct SiriMeetingSummaryIntent: AppIntent {
 @AppIntent(.tool)
 struct SiriOpenTasksIntent: AppIntent {
     static let title: LocalizedStringResource = "Mes tâches Résumo"
+    /// L'appareil doit être déverrouillé (Face ID / code) avant que Siri lise des notes.
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     static let description = IntentDescription("Liste les tâches non terminées issues des réunions Résumo des 30 derniers jours, avec le responsable et l'échéance.")
 
     @Parameter(title: "Personne", description: "Facultatif : prénom de la personne dont on veut les tâches (par exemple « Mélissa »).")

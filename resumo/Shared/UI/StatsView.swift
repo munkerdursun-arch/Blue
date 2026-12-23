@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Statistiques : volume, durée, mots, tâches, série de jours, catégories, tags.
 struct StatsView: View {
-    @Query(sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
+    @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
 
     private struct DayPoint: Identifiable { let day: Date; let minutes: Double; var id: Date { day } }
     private struct CategoryPoint: Identifiable { let category: NoteCategory; let count: Int; var id: String { category.rawValue } }

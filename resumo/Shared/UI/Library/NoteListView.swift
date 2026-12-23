@@ -5,7 +5,7 @@ import SwiftUI
 struct NoteListView: View {
     let route: LibraryRoute
     @Environment(\.modelContext) private var context
-    @Query(sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
+    @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
     @Query(sort: \Folder.sortIndex) private var folders: [Folder]
     @State private var sort: NoteSort = .newest
     @State private var search = ""

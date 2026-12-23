@@ -20,6 +20,15 @@ enum SettingsKey {
     static let localModel = "localModel"
     static let myName = "myName"
     static let weeklyReview = "weeklyReview"
+    static let vocabulary = "customVocabulary"
+    static let appLock = "appLock"
+    static let audioRetentionMonths = "audioRetentionMonths"
+    static let watchFolder = "watchFolderPath"
+    static let watchVoiceMemos = "watchVoiceMemos"
+    static let multilingual = "multilingual"
+    static let liveSummary = "liveSummary"
+    static let nightProcessing = "nightProcessing"
+    static let floatingWindow = "floatingWindow"
 }
 
 /// Moteur d'IA pour les résumés et les noms des intervenants.
@@ -60,6 +69,15 @@ enum AppSettings {
             SettingsKey.localModel: LocalLLM.defaultModel,
             SettingsKey.myName: "",
             SettingsKey.weeklyReview: true,
+            SettingsKey.vocabulary: "Résumo\nMemora",
+            SettingsKey.appLock: false,
+            SettingsKey.audioRetentionMonths: 0,
+            SettingsKey.watchFolder: "",
+            SettingsKey.watchVoiceMemos: false,
+            SettingsKey.multilingual: false,
+            SettingsKey.liveSummary: true,
+            SettingsKey.nightProcessing: true,
+            SettingsKey.floatingWindow: true,
         ])
     }
 
@@ -76,6 +94,20 @@ enum AppSettings {
     static var whisperModel: String { d.string(forKey: SettingsKey.whisperModel) ?? WhisperEngine.defaultModel }
     static var autoSummarize: Bool { d.bool(forKey: SettingsKey.autoSummarize) }
     static var dictationCleanup: Bool { d.bool(forKey: SettingsKey.dictationCleanup) }
+    /// Vocabulaire personnel : un terme par ligne (ou séparés par des virgules).
+    static var vocabulary: [String] {
+        (d.string(forKey: SettingsKey.vocabulary) ?? "")
+            .components(separatedBy: CharacterSet(charactersIn: ",;\n"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+    static var appLock: Bool { d.bool(forKey: SettingsKey.appLock) }
+    /// 0 = garder l'audio pour toujours.
+    static var audioRetentionMonths: Int { d.integer(forKey: SettingsKey.audioRetentionMonths) }
+    static var multilingual: Bool { d.bool(forKey: SettingsKey.multilingual) }
+    static var liveSummary: Bool { d.bool(forKey: SettingsKey.liveSummary) }
+    static var nightProcessing: Bool { d.bool(forKey: SettingsKey.nightProcessing) }
+    static var floatingWindow: Bool { d.bool(forKey: SettingsKey.floatingWindow) }
     static var weeklyReview: Bool { d.bool(forKey: SettingsKey.weeklyReview) }
     static var calendarReminders: Bool { d.bool(forKey: SettingsKey.calendarReminders) }
     static var captureSystemAudio: Bool { d.bool(forKey: SettingsKey.captureSystemAudio) }
