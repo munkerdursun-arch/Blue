@@ -691,7 +691,9 @@ enum MeetingProcessor {
     }
 
     /// Import d'un fichier audio/vidéo (mémo vocal, enregistrement Zoom…).
-    static func importFile(_ url: URL, language: MeetingLanguage, context: ModelContext) async {
+    /// - configure: réglages appliqués à la note avant son traitement (ex. moments marqués sur la montre).
+    static func importFile(_ url: URL, language: MeetingLanguage, context: ModelContext,
+                           configure: ((Meeting) -> Void)? = nil) async {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
 
@@ -711,6 +713,7 @@ enum MeetingProcessor {
             meeting.status = .failed
             meeting.errorMessage = error.localizedDescription
         }
+        configure?(meeting)
         context.insert(meeting)
         try? context.save()
         guard meeting.status != .failed else { return }

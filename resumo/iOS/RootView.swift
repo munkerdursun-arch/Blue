@@ -67,6 +67,7 @@ struct RootView: View {
             if AppLock.shared.needsAppUnlock { LockScreen().transition(.opacity) }
         }
         .task {
+            WatchBridge.shared.activate()
             RecoveryStore.recover(context: ModelStore.shared.mainContext)
             Maintenance.run(context: ModelStore.shared.mainContext)
             await MeetingProcessor.recoverInterrupted(context: ModelStore.shared.mainContext)
@@ -124,6 +125,7 @@ struct RootView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .resumoPendingAction)) { _ in handlePendingAction() }
+        .onChange(of: recorder.isRecording) { _, recording in WatchBridge.shared.publish(recording: recording) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { AppLock.shared.didEnterBackground() }
             guard phase == .active else { return }
