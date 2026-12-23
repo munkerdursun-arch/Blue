@@ -77,6 +77,10 @@ targets:
         UIBackgroundModes: [audio, remote-notification]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # iPad : toutes les orientations, multitâche (Split View, Slide Over).
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSFaceIDUsageDescription: "Face ID protège Résumo et tes notes verrouillées."
+        NSCameraUsageDescription: "Prends en photo un tableau blanc ou une diapositive pendant une réunion : son texte est ajouté à la note."
         CFBundleURLTypes:
           - CFBundleURLName: resumo
             CFBundleURLSchemes: [resumo]
@@ -85,7 +89,7 @@ targets:
         # Fichiers d'autorisations écrits à la main (voir SIGNING_MODE).
         CODE_SIGN_ENTITLEMENTS: iOS/Resumo$(SIGNING_MODE).entitlements
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_BASE)
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
 
   # ---------------------------------------------------------------- Widgets iPhone
   ResumoWidgets:
@@ -106,7 +110,7 @@ targets:
       base:
         CODE_SIGN_ENTITLEMENTS: Widgets/ResumoWidgets$(SIGNING_MODE).entitlements
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_BASE).widgets
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
 
   # ---------------------------------------------------------------- Mac
   ResumoMac:

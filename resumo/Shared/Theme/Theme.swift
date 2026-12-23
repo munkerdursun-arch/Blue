@@ -20,6 +20,13 @@ enum Theme {
 
     static let cornerRadius: CGFloat = 20
 
+    /// Couleur stable pour un nom de personne (pastilles).
+    static func color(for name: String) -> Color {
+        let palette: [Color] = [accent, .teal, .orange, .pink, .purple, .blue, .green, .indigo]
+        let sum = name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+        return palette[sum % palette.count]
+    }
+
     /// Couleur nommée (dossiers, catégories, formats).
     static func color(_ name: String) -> Color {
         switch name {

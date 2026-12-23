@@ -28,6 +28,7 @@ struct LibraryView: View {
                     }
                     TodayCard(notes: notes)
                     collections
+                    if !notes.isEmpty { peopleAndProjects }
                     foldersSection
                     tagsSection
                     recentSection
@@ -70,6 +71,21 @@ struct LibraryView: View {
                 .buttonStyle(.plain)
                 if index < visible.count - 1 { Divider().padding(.leading, 64) }
             }
+        }
+        .card(padding: 4)
+    }
+
+    private var peopleAndProjects: some View {
+        VStack(spacing: 0) {
+            NavigationLink { PeopleView() } label: {
+                CollectionRow(symbol: "person.2.fill", color: .pink, title: "Personnes", count: PeopleIndex.names(in: notes).count)
+            }
+            .buttonStyle(.plain)
+            Divider().padding(.leading, 64)
+            NavigationLink { ProjectsView() } label: {
+                CollectionRow(symbol: "square.stack.3d.up.fill", color: .teal, title: "Projets", count: ProjectIndex.all(in: notes).count)
+            }
+            .buttonStyle(.plain)
         }
         .card(padding: 4)
     }

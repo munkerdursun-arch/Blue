@@ -9,6 +9,7 @@ struct TodayCard: View {
     var recorder = RecordingController.shared
     var router = AppRouter.shared
     @State private var summarizing: UUID?
+    @State private var briefFor: EKEventInfo?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -27,6 +28,10 @@ struct TodayCard: View {
             }
             .card(padding: 14)
             tools
+        }
+        .sheet(item: $briefFor) { event in
+            SheetContainer(close: "OK", content: BriefView(title: event.title,
+                people: event.attendees.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }))
         }
     }
 
@@ -67,6 +72,9 @@ struct TodayCard: View {
                     Text(event.start, format: .dateTime.hour().minute()).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button { briefFor = event } label: { Label("Brief", systemImage: "doc.text.magnifyingglass") }
+                    .buttonStyle(SoftButtonStyle())
+                    .help("Ce qui s'est dit la dernière fois et ce qui reste à faire")
                 Button {
                     Task {
                         recorder.category = .meeting
@@ -176,7 +184,7 @@ struct TodayCard: View {
 }
 
 /// Réunion du calendrier (copie légère, pour ne pas garder d'EKEvent dans la vue).
-struct EKEventInfo {
+struct EKEventInfo: Identifiable {
     let title: String
     let start: Date
     let attendees: String

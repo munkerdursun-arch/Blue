@@ -62,7 +62,13 @@ struct RootView: View {
             }
         }
         .animation(.snappy, value: tab)
+        .tabViewStyle(.sidebarAdaptable)   // iPad : barre latérale ; iPhone : onglets
+        .overlay {
+            if AppLock.shared.needsAppUnlock { LockScreen().transition(.opacity) }
+        }
         .task {
+            RecoveryStore.recover(context: ModelStore.shared.mainContext)
+            Maintenance.run(context: ModelStore.shared.mainContext)
             await MeetingProcessor.recoverInterrupted(context: ModelStore.shared.mainContext)
             await SiriBridge.reindex()
         }
@@ -119,7 +125,9 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .resumoPendingAction)) { _ in handlePendingAction() }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .background { AppLock.shared.didEnterBackground() }
             guard phase == .active else { return }
+            AppLock.shared.willEnterForeground()
             handlePendingAction()
             WidgetSync.refresh(context: context)
             Task { await CalendarService.shared.scheduleReminders() }

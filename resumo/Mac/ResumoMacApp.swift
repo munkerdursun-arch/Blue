@@ -93,7 +93,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
 
 /// Entrées de la barre latérale.
 enum MacSection: Hashable {
-    case library, route(LibraryRoute), tasks, assistant, stats
+    case library, route(LibraryRoute), tasks, assistant, stats, people, projects, trash
 }
 
 struct MacRootView: View {
@@ -150,7 +150,19 @@ struct MacRootView: View {
             Text(recorder.startFailure ?? "")
         }
         // IA locale : vérifiée au lancement, puis amélioration des notes venues de l'iPhone.
+        .overlay {
+            if AppLock.shared.needsAppUnlock { LockScreen() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            AppLock.shared.didEnterBackground()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            AppLock.shared.willEnterForeground()
+        }
         .task {
+            RecoveryStore.recover(context: context)
+            Maintenance.run(context: context)
+            NightWorker.shared.start(context: context)
             await SiriBridge.reindex()
             await LocalLLM.refresh()
             await MeetingProcessor.improveWithLocalAI(context: context)
@@ -193,6 +205,8 @@ struct MacRootView: View {
                 row("Tâches", "checklist", .green, count: meetings.reduce(0) { $0 + $1.openTaskCount }).tag(MacSection.tasks)
                 row("Assistant", "sparkles", .purple).tag(MacSection.assistant)
                 row("Statistiques", "chart.bar.fill", .orange).tag(MacSection.stats)
+                row("Personnes", "person.2.fill", .pink, count: PeopleIndex.names(in: meetings).count).tag(MacSection.people)
+                row("Projets", "square.stack.3d.up.fill", .teal, count: ProjectIndex.all(in: meetings).count).tag(MacSection.projects)
             }
             Section("Collections") {
                 ForEach([SmartCollection.favorites, .withOpenTasks, .unfiled] + NoteCategory.allCases.map { SmartCollection.category($0) }) { collection in
@@ -218,6 +232,9 @@ struct MacRootView: View {
                     .foregroundStyle(Theme.accent)
             } header: {
                 Text("Dossiers")
+            }
+            Section {
+                row("Corbeille", "trash", .secondary).tag(MacSection.trash)
             }
             let tags = TagStats.top(meetings, limit: 15)
             if !tags.isEmpty {
@@ -248,6 +265,9 @@ struct MacRootView: View {
         case .tasks: TasksView()
         case .assistant: AssistantView()
         case .stats: StatsView()
+        case .people: PeopleView()
+        case .projects: ProjectsView()
+        case .trash: TrashView()
         }
     }
 

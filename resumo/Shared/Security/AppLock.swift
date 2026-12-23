@@ -6,7 +6,7 @@ import SwiftUI
 /// Verrouillage par Face ID / Touch ID / code de l'appareil.
 /// - App entière (réglage « Verrouiller Résumo ») : demandé à l'ouverture et au retour après 1 min.
 /// - Note par note (« Verrouiller (Face ID) ») : demandé à chaque ouverture de la note.
-/// Déverrouiller une note la laisse ouverte jusqu'à la mise en arrière-plan de l'app.
+/// Une note déverrouillée reste ouverte tant que l'app n'est pas quittée plus d'une minute.
 @MainActor
 @Observable
 final class AppLock {
@@ -47,9 +47,13 @@ final class AppLock {
     func isReadable(_ note: Meeting) -> Bool { !note.isLocked || unlockedNotes.contains(note.id) }
 
     /// À appeler quand l'app passe en arrière-plan / revient.
-    func didEnterBackground() { backgroundAt = Date(); unlockedNotes = [] }
+    /// Au-delà d'une minute d'absence, l'app et les notes verrouillées le redeviennent.
+    func didEnterBackground() { if backgroundAt == nil { backgroundAt = Date() } }
     func willEnterForeground() {
-        if let at = backgroundAt, Date().timeIntervalSince(at) > 60 { isAppUnlocked = false }
+        if let at = backgroundAt, Date().timeIntervalSince(at) > 60 {
+            isAppUnlocked = false
+            unlockedNotes = []
+        }
         backgroundAt = nil
     }
 }

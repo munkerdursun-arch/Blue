@@ -1,10 +1,18 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Écran d'enregistrement : fond indigo, chrono, onde sonore, transcription en direct,
 /// pause, « Marquer » un moment, catégorie rapide.
 struct RecordingView: View {
     @Bindable var controller = RecordingController.shared
     @State private var confirmCancel = false
+    @State private var writingNote = false
+    @State private var noteText = ""
+    @State private var showCamera = false
+    @State private var showPhotoFile = false
+    @State private var missed: String?
+    @State private var missedLoading = false
+    @State private var showLiveSummary = false
 
     var body: some View {
         ZStack {
@@ -22,17 +30,37 @@ struct RecordingView: View {
                     .textFieldStyle(.plain)
                     .disabled(!controller.isRecording)
                 categoryPicker
+                if controller.isRecording { toolsBar }
                 if let error = controller.lastError {
                     Banner(text: error, systemImage: "exclamationmark.triangle", tint: .white)
                         .foregroundStyle(.white)
                 }
-                transcriptCard
+                if showLiveSummary { liveSummaryCard } else { transcriptCard }
                 controls
             }
             .padding()
             .frame(maxWidth: 700)
         }
         .environment(\.colorScheme, .dark)
+        .alert("Note", isPresented: $writingNote) {
+            TextField("Ce que tu veux retenir", text: $noteText, axis: .vertical)
+            Button("Ajouter") { controller.addNote(noteText); noteText = "" }
+            Button("Annuler", role: .cancel) { noteText = "" }
+        } message: { Text("Elle sera rangée au bon moment de la réunion et prise en compte dans le résumé.") }
+        .alert("Ce que tu as manqué", isPresented: Binding(get: { missed != nil }, set: { if !$0 { missed = nil } })) {
+            Button("OK", role: .cancel) { missed = nil }
+        } message: { Text(missed ?? "") }
+        #if os(iOS)
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraPicker { data in controller.addPhoto(data) }.ignoresSafeArea()
+        }
+        #endif
+        .fileImporter(isPresented: $showPhotoFile, allowedContentTypes: [.image]) { result in
+            guard case .success(let url) = result else { return }
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            if let data = try? Data(contentsOf: url) { controller.addPhoto(data) }
+        }
         .confirmationDialog("Abandonner l'enregistrement ?", isPresented: $confirmCancel) {
             Button("Abandonner", role: .destructive) { Task { await controller.cancel() } }
         } message: { Text("L'audio enregistré sera supprimé.") }
@@ -102,6 +130,83 @@ struct RecordingView: View {
             }
         }
         .disabled(!controller.isRecording)
+    }
+
+    // MARK: - Outils pendant l'enregistrement
+
+    private var toolsBar: some View {
+        HStack(spacing: 8) {
+            toolButton("Note\(noteCount)", "square.and.pencil") { writingNote = true }
+            #if os(iOS)
+            toolButton("Photo\(photoCount)", "camera") { showCamera = true }
+            #else
+            toolButton("Image\(photoCount)", "photo") { showPhotoFile = true }
+            #endif
+            Menu {
+                Button("Les 2 dernières minutes") { miss(2) }
+                Button("Les 5 dernières minutes") { miss(5) }
+                Button("Les 10 dernières minutes") { miss(10) }
+            } label: {
+                toolLabel(missedLoading ? "Un instant…" : "J'ai manqué ?", "questionmark.bubble")
+            }
+            .menuStyle(.button).buttonStyle(.plain)
+            .disabled(missedLoading || Summarizer.unavailableReason != nil)
+            toolButton(showLiveSummary ? "Transcription" : "Résumé", showLiveSummary ? "text.alignleft" : "sparkles") {
+                showLiveSummary.toggle()
+                if showLiveSummary { Task { await controller.refreshLiveSummary(force: controller.liveSummary.isEmpty) } }
+            }
+        }
+    }
+
+    private var noteCount: String {
+        let n = controller.timedNotes.filter { $0.photoIndex == nil }.count
+        return n == 0 ? "" : " (\(n))"
+    }
+    private var photoCount: String { controller.photos.isEmpty ? "" : " (\(controller.photos.count))" }
+
+    private func miss(_ minutes: Double) {
+        missedLoading = true
+        Task {
+            missed = await controller.whatDidIMiss(minutes: minutes)
+            missedLoading = false
+        }
+    }
+
+    private func toolButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { toolLabel(title, symbol) }.buttonStyle(.plain)
+    }
+
+    private func toolLabel(_ title: String, _ symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.caption.weight(.semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .foregroundStyle(.white)
+            .background(.white.opacity(0.15), in: Capsule())
+    }
+
+    private var liveSummaryCard: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("Résumé en direct", systemImage: "sparkles").font(.headline)
+                    Spacer()
+                    if controller.liveSummaryUpdating { ProgressView().tint(.white).controlSize(.small) }
+                    Button { Task { await controller.refreshLiveSummary(force: true) } } label: { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(.plain)
+                        .disabled(controller.liveSummaryUpdating)
+                }
+                Text(controller.liveSummary.isEmpty
+                     ? "Le résumé apparaît après quelques minutes de parole, puis se met à jour toutes les 3 minutes environ."
+                     : controller.liveSummary)
+                    .foregroundStyle(.white.opacity(controller.liveSummary.isEmpty ? 0.6 : 1))
+                    .textSelection(.enabled)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+        }
+        .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     // MARK: - Transcription en direct
@@ -207,3 +312,38 @@ struct Waveform: View {
         .accessibilityHidden(true)
     }
 }
+
+#if os(iOS)
+import UIKit
+
+/// Appareil photo (pour photographier un tableau blanc ou une diapositive).
+struct CameraPicker: UIViewControllerRepresentable {
+    let onPhoto: (Data) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: CameraPicker
+        init(_ parent: CameraPicker) { self.parent = parent }
+
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let image = info[.originalImage] as? UIImage, let data = image.jpegData(compressionQuality: 0.85) {
+                parent.onPhoto(data)
+            }
+            parent.dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
+    }
+}
+#endif

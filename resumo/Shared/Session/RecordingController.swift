@@ -628,11 +628,12 @@ enum MeetingProcessor {
     /// sur l'iPhone avec Apple Intelligence, une à la fois. Les notes déjà traitées par l'IA
     /// locale ne sont pas retouchées.
     private static var improving = false
-    static func improveWithLocalAI(context: ModelContext) async {
+    /// - everything: toutes les notes (traitement de nuit), pas seulement celles des 14 derniers jours.
+    static func improveWithLocalAI(context: ModelContext, everything: Bool = false) async {
         guard !improving, AppSettings.autoSummarize, await LocalLLM.refresh() else { return }
         improving = true
         defer { improving = false }
-        let recent = Date().addingTimeInterval(-14 * 24 * 3600)
+        let recent = everything ? Date.distantPast : Date().addingTimeInterval(-14 * 24 * 3600)
         let all = (try? context.fetch(FetchDescriptor<Meeting>())) ?? []
         let todo = all.filter {
             $0.sourceDevice != "Mac" && $0.status == .ready && !$0.segments.isEmpty && $0.deletedAt == nil

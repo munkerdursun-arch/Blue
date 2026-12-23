@@ -148,7 +148,20 @@ struct NoteDetailView: View {
                 }
                 .menuStyle(.button).buttonStyle(.plain)
 
+                if !meeting.project.isEmpty {
+                    Menu {
+                        Button(role: .destructive) { meeting.project = ""; save() } label: { Label("Retirer du projet", systemImage: "xmark") }
+                    } label: { Chip(text: meeting.project, symbol: "square.stack.3d.up", color: .teal) }
+                    .menuStyle(.button).buttonStyle(.plain)
+                }
+
                 Spacer()
+                Button { meeting.isLocked.toggle(); save() } label: {
+                    Image(systemName: meeting.isLocked ? "lock.fill" : "lock.open")
+                        .font(.title3).foregroundStyle(meeting.isLocked ? Theme.accent : .secondary)
+                }
+                .buttonStyle(.plain)
+                .help(meeting.isLocked ? "Ne plus verrouiller cette note" : "Verrouiller cette note (Face ID)")
                 Button { meeting.isFavorite.toggle(); save() } label: {
                     Image(systemName: meeting.isFavorite ? "star.fill" : "star")
                         .font(.title3).foregroundStyle(meeting.isFavorite ? .yellow : .secondary)
@@ -288,10 +301,27 @@ struct NoteDetailView: View {
             if !meeting.keyPoints.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Points clés", systemImage: "list.bullet").font(.headline)
-                    ForEach(meeting.keyPoints, id: \.self) { point in
+                    let times = meeting.keyPointTimes
+                    ForEach(Array(meeting.keyPoints.enumerated()), id: \.offset) { index, point in
+                        let time = index < times.count ? times[index] : -1
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Circle().fill(Theme.accent).frame(width: 6, height: 6)
                             Text(point)
+                            Spacer(minLength: 4)
+                            if time >= 0 && player.isReady {
+                                // Source : écouter le passage d'où vient ce point.
+                                Button { player.seek(to: max(0, time - 2), play: true) } label: {
+                                    Label(TimeFormat.clock(time), systemImage: "play.circle")
+                                        .font(.caption.monospacedDigit())
+                                }
+                                .buttonStyle(.plain).foregroundStyle(Theme.accent)
+                                .help("Écouter le passage d'où vient ce point")
+                            } else if time >= 0 {
+                                Button { tab = .transcript } label: {
+                                    Text(TimeFormat.clock(time)).font(.caption.monospacedDigit())
+                                }
+                                .buttonStyle(.plain).foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
@@ -300,7 +330,11 @@ struct NoteDetailView: View {
         }
 
         tasksCard
+        CommitmentsCard(meeting: meeting)
         if !meeting.highlights.isEmpty { highlightsCard }
+        if !meeting.timedNotes.isEmpty {
+            TimedNotesCard(meeting: meeting) { time in player.seek(to: max(0, time - 3), play: true) }
+        }
 
         HStack {
             Button { askAssistant = true } label: { Label("Poser une question", systemImage: "bubble.left.and.text.bubble.right") }
@@ -960,6 +994,104 @@ struct SegmentEditor: View {
         }
         #if os(macOS)
         .frame(minWidth: 460, minHeight: 360)
+        #endif
+    }
+}
+
+/// Suivi des engagements (#12) : tâches encore ouvertes, promises lors de réunions précédentes
+/// par les personnes présentes dans celle-ci.
+struct CommitmentsCard: View {
+    let meeting: Meeting
+    @Environment(\.modelContext) private var context
+    @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse)
+    private var notes: [Meeting]
+
+    var body: some View {
+        let people = meeting.attendeeNames + meeting.speakers
+        let open = Commitments.open(for: people, before: meeting.createdAt, in: notes, excluding: meeting.id).prefix(8)
+        if !open.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Engagements en cours", systemImage: "arrow.triangle.2.circlepath").font(.headline).foregroundStyle(.teal)
+                Text("Promis lors de réunions précédentes avec ces personnes, pas encore faits.")
+                    .font(.caption).foregroundStyle(.secondary)
+                ForEach(Array(open), id: \.task.id) { entry in
+                    HStack(alignment: .top, spacing: 10) {
+                        Button {
+                            var items = entry.note.actionItems
+                            if let i = items.firstIndex(where: { $0.id == entry.task.id }) { items[i].done = true }
+                            entry.note.actionItems = items
+                            try? context.save()
+                        } label: { Image(systemName: "circle").font(.title3).foregroundStyle(.secondary) }
+                        .buttonStyle(.plain)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.task.task)
+                            Text("\(entry.task.owner) · « \(entry.note.title) », \(entry.note.createdAt.formatted(date: .abbreviated, time: .omitted))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .card()
+        }
+    }
+}
+
+/// Notes écrites et photos prises pendant l'enregistrement (#3), avec le texte lu sur les photos.
+struct TimedNotesCard: View {
+    let meeting: Meeting
+    let onPlay: (Double) -> Void
+    @State private var zoomed: Int?
+
+    var body: some View {
+        let photos = meeting.photos
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Notes et photos", systemImage: "note.text").font(.headline).foregroundStyle(.indigo)
+            ForEach(meeting.timedNotes) { note in
+                HStack(alignment: .top, spacing: 10) {
+                    Button { onPlay(note.time) } label: {
+                        Text(TimeFormat.clock(note.time)).font(.caption.monospacedDigit().weight(.semibold))
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(.indigo.opacity(0.15), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let index = note.photoIndex, index < photos.count, let image = PlatformImage.from(photos[index]) {
+                            Button { zoomed = index } label: {
+                                image.resizable().scaledToFit().frame(maxHeight: 180)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if !note.text.isEmpty { Text(note.text) }
+                        if !note.ocrText.isEmpty {
+                            Text(note.ocrText).font(.caption).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(6)
+                        }
+                    }
+                }
+            }
+        }
+        .card()
+        .sheet(item: Binding(get: { zoomed.map { ZoomIndex(id: $0) } }, set: { zoomed = $0?.id })) { item in
+            SheetContainer(close: "OK", content:
+                ScrollView {
+                    if item.id < photos.count, let image = PlatformImage.from(photos[item.id]) {
+                        image.resizable().scaledToFit().padding()
+                    }
+                }
+                .navigationTitle("Photo"))
+        }
+    }
+
+    private struct ZoomIndex: Identifiable { let id: Int }
+}
+
+/// Image SwiftUI à partir de données JPEG/PNG, sur iPhone comme sur Mac.
+enum PlatformImage {
+    static func from(_ data: Data) -> Image? {
+        #if os(iOS)
+        UIImage(data: data).map { Image(uiImage: $0) }
+        #else
+        NSImage(data: data).map { Image(nsImage: $0) }
         #endif
     }
 }
