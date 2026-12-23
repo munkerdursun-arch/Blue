@@ -4,14 +4,16 @@ import NaturalLanguage
 /// Recherche par le sens (« le prix » retrouve « le tarif ») : plongements de phrases d'Apple
 /// (NaturalLanguage, sur l'appareil, sans Internet). Si la langue n'a pas de modèle sur l'appareil,
 /// la recherche par mots-clés reste seule active.
-@MainActor
 enum SemanticSearch {
-    private static var embeddings: [NLLanguage: NLEmbedding] = [:]
-    private static var missing: Set<NLLanguage> = []
+    // Caches partagés, protégés par un verrou (appelé depuis l'Assistant hors du thread principal).
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var embeddings: [NLLanguage: NLEmbedding] = [:]
+    nonisolated(unsafe) private static var missing: Set<NLLanguage> = []
     /// Vecteurs déjà calculés pour les passages (clé : texte).
-    private static var cache: [String: [Double]] = [:]
+    nonisolated(unsafe) private static var cache: [String: [Double]] = [:]
 
     static func embedding(for language: NLLanguage) -> NLEmbedding? {
+        lock.lock(); defer { lock.unlock() }
         if let e = embeddings[language] { return e }
         if missing.contains(language) { return nil }
         guard let e = NLEmbedding.sentenceEmbedding(for: language) else { missing.insert(language); return nil }
@@ -28,10 +30,15 @@ enum SemanticSearch {
 
     static func vector(_ text: String, language: NLLanguage) -> [Double]? {
         let key = language.rawValue + "|" + text
-        if let v = cache[key] { return v }
+        lock.lock()
+        let cached = cache[key]
+        lock.unlock()
+        if let cached { return cached }
         guard let v = embedding(for: language)?.vector(for: text) else { return nil }
+        lock.lock()
         if cache.count > 5000 { cache.removeAll() }
         cache[key] = v
+        lock.unlock()
         return v
     }
 
