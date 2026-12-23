@@ -697,6 +697,8 @@ enum MeetingProcessor {
 
         let meeting = Meeting(title: url.deletingPathExtension().lastPathComponent, language: language)
         meeting.autoTitle = true
+        // Date réelle de l'enregistrement (fichier Zoom, Mémo vocal…), pas celle de l'import.
+        if let created = try? url.resourceValues(forKeys: [.creationDateKey]).creationDate { meeting.createdAt = created }
         let local = FileManager.default.temporaryDirectory.appendingPathComponent("import-\(UUID().uuidString).\(url.pathExtension)")
         do {
             try FileManager.default.copyItem(at: url, to: local)

@@ -99,6 +99,11 @@
     ]);
     return {
       id: record.recordName,
+      // Identifiant de la note dans l'appli (liens « #note=… »).
+      uuid: (get('id') || '').toLowerCase(),
+      deleted: !!get('deletedAt'),
+      locked: !!get('isLocked'),
+      project: get('project') || '',
       title: get('title') || 'Réunion',
       createdAt: get('createdAt') ? new Date(get('createdAt')) : null,
       duration: get('duration') || 0,
@@ -183,14 +188,15 @@
           { zoneID: ZONE, resultsLimit: 50 },
         );
       if (response.hasErrors) throw response.errors[0];
-      const batch = await Promise.all(response.records.map(toMeeting));
+      // Les notes de la corbeille ne sont pas affichées.
+      const batch = (await Promise.all(response.records.map(toMeeting))).filter((m) => !m.deleted);
       meetings = meetings.concat(batch);
       continuation = response.moreComing ? response : null;
       moreButton.hidden = !continuation;
       state.hidden = true;
       app.hidden = false;
       renderList();
-      if (!selectedId && meetings.length) select(meetings[0].id);
+      if (!openFromHash() && !selectedId && meetings.length) select(meetings[0].id);
       if (!meetings.length) detail.innerHTML = '<p class="muted">Aucune réunion synchronisée pour le moment.</p>';
     } catch (error) {
       onError(error);
@@ -204,8 +210,19 @@
     lecture: 'Cours', interview: 'Entretien', journal: 'Journal',
   };
 
+  // Lien direct vers une note : https://ton-site/#note=<identifiant> (copié depuis l'appli).
+  function openFromHash() {
+    const match = /note=([0-9a-fA-F-]{36})/.exec(window.location.hash || '');
+    if (!match) return false;
+    const target = meetings.find((m) => m.uuid === match[1].toLowerCase());
+    if (target) { select(target.id); return true; }
+    if (continuation) { loadMeetings(false); return true; }
+    return false;
+  }
+
   function matches(meeting, query) {
     if (!query) return true;
+    if (meeting.locked) return (meeting.title || '').toLocaleLowerCase('fr').includes(query.toLocaleLowerCase('fr'));
     const q = query.toLocaleLowerCase('fr');
     return [meeting.title, meeting.attendees, meeting.summary, meeting.transcriptText, meeting.tags.join(' ')]
       .some((text) => (text || '').toLocaleLowerCase('fr').includes(q));
@@ -226,7 +243,7 @@
           <span class="item-title">${m.isFavorite ? '★ ' : ''}${escapeHTML(m.title)}</span>
           <span class="item-meta"><span class="chip">${escapeHTML(CATEGORIES[m.category] || m.category)}</span>${m.tags.map((t) => ` <span class="chip tag">#${escapeHTML(t)}</span>`).join('')}</span>
           <span class="item-meta">${m.createdAt ? escapeHTML(shortDate.format(m.createdAt)) : ''} · ${escapeHTML(durationText(m.duration))} ${FLAGS[m.language] || ''}</span>
-          ${m.summary ? `<span class="item-summary">${escapeHTML(m.summary)}</span>` : ''}
+          ${m.locked ? '<span class="item-summary">🔒 Note verrouillée</span>' : (m.summary ? `<span class="item-summary">${escapeHTML(m.summary)}</span>` : '')}
         </button>
       </li>`).join('') || '<li class="muted pad">Aucun résultat.</li>';
   }
@@ -236,6 +253,13 @@
     renderList();
     const m = meetings.find((x) => x.id === id);
     if (!m) return;
+    if (m.uuid && window.location.hash !== '#note=' + m.uuid) history.replaceState(null, '', '#note=' + m.uuid);
+    if (m.locked) {
+      // Le site n'a pas Face ID : une note verrouillée ne s'ouvre que dans l'appli.
+      detail.innerHTML = `<h1>🔒 ${escapeHTML(m.title)}</h1>
+        <p class="muted">Cette note est verrouillée. Ouvre-la dans Résumo sur ton iPhone ou ton Mac (Face ID).</p>`;
+      return;
+    }
 
     const keyPoints = m.keyPoints.length
       ? `<h3>Points clés</h3><ul>${m.keyPoints.map((p) => `<li>${escapeHTML(p)}</li>`).join('')}</ul>` : '';
@@ -251,7 +275,7 @@
       .map((url, i) => `<label class="audio">${i === 0 ? 'Micro' : 'Participants (visio)'}<audio controls preload="none" src="${escapeHTML(url)}"></audio></label>`).join('');
 
     detail.innerHTML = `
-      <p><span class="chip">${escapeHTML(CATEGORIES[m.category] || m.category)}</span>${m.tags.map((t) => ` <span class="chip tag">#${escapeHTML(t)}</span>`).join('')}</p>
+      <p><span class="chip">${escapeHTML(CATEGORIES[m.category] || m.category)}</span>${m.project ? ` <span class="chip">${escapeHTML(m.project)}</span>` : ''}${m.tags.map((t) => ` <span class="chip tag">#${escapeHTML(t)}</span>`).join('')}</p>
       <h1>${m.isFavorite ? '★ ' : ''}${escapeHTML(m.title)}</h1>
       <p class="muted">${m.createdAt ? escapeHTML(dateFormat.format(m.createdAt)) : ''} · ${escapeHTML(durationText(m.duration))} · ${FLAGS[m.language] || ''} · ${escapeHTML(m.device)}</p>
       ${m.attendees ? `<p><strong>Participants :</strong> ${escapeHTML(m.attendees)}</p>` : ''}
@@ -288,6 +312,7 @@
   });
 
   search.addEventListener('input', renderList);
+  window.addEventListener('hashchange', openFromHash);
   moreButton.addEventListener('click', () => loadMeetings(false));
 
   window.addEventListener('cloudkitloaded', configure);

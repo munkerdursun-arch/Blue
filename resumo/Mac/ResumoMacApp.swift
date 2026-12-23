@@ -163,12 +163,16 @@ struct MacRootView: View {
             RecoveryStore.recover(context: context)
             Maintenance.run(context: context)
             NightWorker.shared.start(context: context)
+            FolderWatcher.shared.start(context: context)
             await SiriBridge.reindex()
             await LocalLLM.refresh()
             await MeetingProcessor.improveWithLocalAI(context: context)
         }
         .onChange(of: meetings.count) { _, _ in
             Task { await MeetingProcessor.improveWithLocalAI(context: context) }
+        }
+        .onChange(of: recorder.isRecording) { _, recording in
+            if recording { FloatingRecorder.shared.show() } else { FloatingRecorder.shared.hide() }
         }
         .onChange(of: recorder.isBusy) { _, busy in
             if !busy, let id = recorder.lastMeetingID, let meeting = meetings.first(where: { $0.id == id }) {

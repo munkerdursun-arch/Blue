@@ -3,6 +3,8 @@ import SwiftUI
 import Translation
 #if os(macOS)
 import AppKit
+#else
+import UIKit
 #endif
 
 /// Fiche d'une note : en-tête (catégorie, dossier, tags, favori), puis onglets
@@ -31,6 +33,10 @@ struct NoteDetailView: View {
     @State private var askAssistant = false
     @State private var showTemplates = false
     @State private var editingSegment: TranscriptSegment?
+    @State private var showRecap = false
+    @State private var showFollowUp = false
+    @State private var clipStart: Double?
+    @State private var copiedMessage: String?
 
     @State private var translationTarget: MeetingLanguage = .french
     @State private var translationConfig: TranslationSession.Configuration?
@@ -71,6 +77,14 @@ struct NoteDetailView: View {
         .sheet(item: $openFormat) { FormatResultView(meeting: meeting, format: $0) }
         .sheet(item: $editingTask) { item in TaskEditor(meeting: meeting, item: item) }
         .sheet(isPresented: $creatingTask) { TaskEditor(meeting: meeting, item: nil) }
+        .sheet(isPresented: $showRecap) { SheetContainer(close: "OK", content: RecapMailSheet(meeting: meeting)) }
+        .sheet(isPresented: $showFollowUp) { NavigationStack { FollowUpSheet(meeting: meeting) } }
+        .sheet(item: Binding(get: { clipStart.map { ClipStart(time: $0) } }, set: { clipStart = $0?.time })) { item in
+            NavigationStack { ClipSheet(meeting: meeting, initialStart: item.time) }
+        }
+        .alert("Résumo", isPresented: Binding(get: { copiedMessage != nil }, set: { if !$0 { copiedMessage = nil } })) {
+            Button("OK", role: .cancel) { copiedMessage = nil }
+        } message: { Text(copiedMessage ?? "") }
         .sheet(item: $editingSegment) { segment in
             SegmentEditor(segment: segment, choices: speakerChoices(excluding: "")) { edited in
                 meeting.segments = meeting.segments.map { $0.id == edited.id ? edited : $0 }
@@ -498,6 +512,18 @@ struct NoteDetailView: View {
 
     static let doubtThreshold = 0.5
 
+    private struct ClipStart: Identifiable { let time: Double; var id: Double { time } }
+
+    private func copy(_ text: String, message: String) {
+        #if os(iOS)
+        UIPasteboard.general.string = text
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #endif
+        copiedMessage = message
+    }
+
     /// Menu « … » d'une phrase : modifier, changer d'intervenant, lire.
     private func segmentMenu(_ segment: TranscriptSegment) -> some View {
         Menu { segmentActions(segment) } label: {
@@ -517,6 +543,7 @@ struct NoteDetailView: View {
         } label: { Label("Attribuer à…", systemImage: "person.2") }
         Button { player.seek(to: segment.start, play: true) } label: { Label("Lire à partir d'ici", systemImage: "play") }
         Button { addHighlight(at: segment.start) } label: { Label("Marquer ce moment", systemImage: "flag") }
+        Button { clipStart = segment.start } label: { Label("Créer un extrait à partir d'ici", systemImage: "film") }
     }
 
     /// Intervenants proposés : ceux de la transcription, les participants saisis et « Moi ».
@@ -740,6 +767,12 @@ struct NoteDetailView: View {
                 ShareLink(item: PDFExport(snapshot: snap), preview: SharePreview("\(snap.title).pdf")) { Label("PDF", systemImage: "doc.richtext") }
                 ShareLink(item: MarkdownExport(snapshot: snap), preview: SharePreview("\(snap.title).md")) { Label("Markdown", systemImage: "number") }
                 ShareLink(item: TextExport(snapshot: snap), preview: SharePreview("\(snap.title).txt")) { Label("Texte", systemImage: "doc.plaintext") }
+                ShareLink(item: WordExport(snapshot: snap), preview: SharePreview("\(snap.title).docx")) { Label("Word (.docx)", systemImage: "doc.text") }
+                Divider()
+                Button { copy(Exporter.markdown(snap), message: "Copié : colle-le dans une page Notion, la mise en forme est conservée.") } label: {
+                    Label("Copier pour Notion", systemImage: "doc.on.clipboard")
+                }
+                Text("Google Docs : exporte en Word puis Fichier › Importer.")
             } label: { Label("Exporter", systemImage: "square.and.arrow.up") }
         }
         ToolbarItem {
@@ -750,7 +783,23 @@ struct NoteDetailView: View {
                     }
                 }
                 .disabled(meeting.micAudio == nil || working != nil)
-                Button(role: .destructive) { confirmDelete = true } label: { Label("Supprimer", systemImage: "trash") }
+                Divider()
+                Button { showRecap = true } label: { Label("Envoyer le compte rendu aux participants", systemImage: "envelope") }
+                Button { showFollowUp = true } label: { Label("Planifier la réunion de suivi", systemImage: "calendar.badge.plus") }
+                Button { clipStart = player.currentTime } label: { Label("Créer un extrait à partager", systemImage: "film") }
+                    .disabled(meeting.micAudio == nil && meeting.systemAudio == nil)
+                Button {
+                    if let url = PrivateLink.url(for: meeting) {
+                        copy(url.absoluteString, message: "Lien copié. Il ne s'ouvre que sur ton site privé, connecté à ton iCloud.")
+                    } else {
+                        copiedMessage = "Indique d'abord l'adresse de ton site privé dans Réglages › Partage."
+                    }
+                } label: { Label("Copier le lien privé", systemImage: "link") }
+                Divider()
+                Button { meeting.isLocked.toggle(); save() } label: {
+                    Label(meeting.isLocked ? "Ne plus verrouiller" : "Verrouiller (Face ID)", systemImage: meeting.isLocked ? "lock.open" : "lock")
+                }
+                Button(role: .destructive) { confirmDelete = true } label: { Label("Mettre à la corbeille", systemImage: "trash") }
             } label: { Label("Plus", systemImage: "ellipsis.circle") }
         }
     }

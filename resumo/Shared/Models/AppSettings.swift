@@ -29,6 +29,8 @@ enum SettingsKey {
     static let liveSummary = "liveSummary"
     static let nightProcessing = "nightProcessing"
     static let floatingWindow = "floatingWindow"
+    static let siteURL = "privateSiteURL"
+    static let contactEmails = "contactEmails"
 }
 
 /// Moteur d'IA pour les résumés et les noms des intervenants.
@@ -108,6 +110,13 @@ enum AppSettings {
     static var liveSummary: Bool { d.bool(forKey: SettingsKey.liveSummary) }
     static var nightProcessing: Bool { d.bool(forKey: SettingsKey.nightProcessing) }
     static var floatingWindow: Bool { d.bool(forKey: SettingsKey.floatingWindow) }
+    /// Adresse de ton site privé (protégé par Cloudflare Access), ex. https://notes.exemple.fr
+    static var siteURL: String { (d.string(forKey: SettingsKey.siteURL) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Adresses e-mail mémorisées par nom (saisies une fois pour envoyer un compte rendu).
+    static var contactEmails: [String: String] {
+        get { (d.dictionary(forKey: SettingsKey.contactEmails) as? [String: String]) ?? [:] }
+        set { d.set(newValue, forKey: SettingsKey.contactEmails) }
+    }
     static var weeklyReview: Bool { d.bool(forKey: SettingsKey.weeklyReview) }
     static var calendarReminders: Bool { d.bool(forKey: SettingsKey.calendarReminders) }
     static var captureSystemAudio: Bool { d.bool(forKey: SettingsKey.captureSystemAudio) }

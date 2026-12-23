@@ -131,10 +131,13 @@ enum Exporter {
     }
 
     /// Écrit le fichier dans un dossier temporaire et renvoie son URL.
+    static func safeFileName(_ title: String) -> String {
+        String(title.components(separatedBy: CharacterSet(charactersIn: "/\\:?*\"<>|")).joined(separator: "-").prefix(60))
+    }
+
     static func write(_ m: MeetingSnapshot, as format: ExportFormat) throws -> URL {
-        let safeTitle = m.title.components(separatedBy: CharacterSet(charactersIn: "/\\:?*\"<>|")).joined(separator: "-")
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("\(safeTitle.prefix(60)).\(format.fileExtension)")
+            .appendingPathComponent("\(safeFileName(m.title)).\(format.fileExtension)")
         let data: Data
         switch format {
         case .txt: data = Data(plainText(m).utf8)

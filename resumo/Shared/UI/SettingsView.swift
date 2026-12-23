@@ -42,6 +42,11 @@ struct SettingsView: View {
     #endif
 
     @AppStorage(SettingsKey.vocabulary) private var vocabulary = ""
+    @AppStorage(SettingsKey.siteURL) private var siteURL = ""
+    @AppStorage(SettingsKey.floatingWindow) private var floatingWindow = true
+    @AppStorage(SettingsKey.nightProcessing) private var nightProcessing = true
+    @AppStorage(SettingsKey.watchVoiceMemos) private var watchVoiceMemos = false
+    @AppStorage(SettingsKey.watchFolder) private var watchFolder = ""
     @AppStorage(SettingsKey.appLock) private var appLock = false
     @AppStorage(SettingsKey.multilingual) private var multilingual = false
     @AppStorage(SettingsKey.liveSummary) private var liveSummary = true
@@ -201,6 +206,36 @@ struct SettingsView: View {
                 Text("Reconnaissance")
             } footer: {
                 Text("Un terme par ligne : noms de produits, de clients, sigles. Ils sont mieux reconnus et bien orthographiés dans les résumés. Les voix sont apprises quand tu renommes un intervenant ; elles restent sur cet appareil.")
+            }
+
+            Section {
+                TextField("Adresse de ton site privé", text: $siteURL, prompt: Text("https://notes.exemple.fr"))
+                    .textContentType(.URL)
+                    #if os(iOS)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                #if os(macOS)
+                Toggle("Petite fenêtre flottante pendant les visios", isOn: $floatingWindow)
+                Toggle("Traitement de nuit (22 h – 7 h, sur secteur)", isOn: $nightProcessing)
+                Toggle("Importer les Mémos vocaux automatiquement", isOn: $watchVoiceMemos)
+                HStack {
+                    Text("Dossier surveillé")
+                    Spacer()
+                    Text(watchFolder.isEmpty ? "Aucun" : URL(fileURLWithPath: watchFolder).lastPathComponent)
+                        .foregroundStyle(.secondary).lineLimit(1)
+                    Button("Choisir…") { FolderWatcher.chooseFolder() }
+                    if !watchFolder.isEmpty { Button("Retirer") { FolderWatcher.clearFolder() } }
+                }
+                #endif
+            } header: {
+                Text("Partage et automatismes")
+            } footer: {
+                #if os(macOS)
+                Text("Le lien privé ouvre une note sur ton site (non public, connexion iCloud requise). Le dossier surveillé importe tout nouvel audio ou vidéo (enregistrements Zoom, Teams…). Les Mémos vocaux sont lus dans leur dossier iCloud sur ce Mac.")
+                #else
+                Text("Le lien privé ouvre une note sur ton site (non public, connexion iCloud requise).")
+                #endif
             }
 
             Section {

@@ -27,6 +27,32 @@ final class CalendarService {
             .min { abs($0.startDate.timeIntervalSince(now)) < abs($1.startDate.timeIntervalSince(now)) }
     }
 
+    /// Adresses e-mail des invités d'une réunion du calendrier (pour envoyer le compte rendu).
+    func emails(forEventID id: String) -> [String: String] {
+        guard hasAccess, !id.isEmpty, let event = store.event(withIdentifier: id) else { return [:] }
+        var out: [String: String] = [:]
+        for attendee in event.attendees ?? [] where !attendee.isCurrentUser {
+            let url = attendee.url.absoluteString
+            guard url.lowercased().hasPrefix("mailto:") else { continue }
+            let email = String(url.dropFirst(7))
+            out[attendee.name ?? email] = email
+        }
+        return out
+    }
+
+    /// Crée la réunion de suivi dans le calendrier par défaut.
+    func createEvent(title: String, start: Date, minutes: Int, notes: String) async throws {
+        guard await requestAccess() else { throw ResumoError.aiUnavailable("Accès au calendrier refusé (Réglages › Confidentialité › Calendriers).") }
+        let event = EKEvent(eventStore: store)
+        event.title = title
+        event.startDate = start
+        event.endDate = start.addingTimeInterval(Double(minutes) * 60)
+        event.notes = notes
+        event.calendar = store.defaultCalendarForNewEvents
+        event.addAlarm(EKAlarm(relativeOffset: -15 * 60))
+        try store.save(event, span: .thisEvent)
+    }
+
     func upcomingEvents(hours: Double = 24) -> [EKEvent] {
         guard hasAccess else { return [] }
         let predicate = store.predicateForEvents(withStart: Date(), end: Date().addingTimeInterval(hours * 3600), calendars: nil)
