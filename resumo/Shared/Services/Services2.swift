@@ -1,6 +1,7 @@
 import CloudKit
 import CoreData
 import CoreSpotlight
+import CoreTransferable
 import CryptoKit
 import CommonCrypto
 import Foundation
