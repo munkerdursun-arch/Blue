@@ -67,6 +67,8 @@ targets:
     info:
       path: iOS/Info.plist
       properties:
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleDisplayName: Résumo
         CFBundleDevelopmentRegion: fr
         AppGroupID: $(APP_GROUP_ID)
@@ -102,6 +104,8 @@ targets:
     info:
       path: Widgets/Info.plist
       properties:
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleDisplayName: Résumo
         CFBundleDevelopmentRegion: fr
         AppGroupID: $(APP_GROUP_ID)
@@ -124,6 +128,8 @@ targets:
     info:
       path: Watch/Info.plist
       properties:
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleDisplayName: Résumo
         CFBundleDevelopmentRegion: fr
         WKApplication: true
@@ -152,6 +158,8 @@ targets:
     info:
       path: Mac/Info.plist
       properties:
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleName: Résumo
         CFBundleDisplayName: Résumo
         CFBundleDevelopmentRegion: fr
