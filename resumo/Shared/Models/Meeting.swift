@@ -78,6 +78,16 @@ final class Meeting {
     @Attribute(.externalStorage) var photosData: Data?
     /// Durée du traitement (transcription + résumé), en secondes : écran Diagnostic.
     var processingSeconds: Double = 0
+    /// Décisions prises pendant la réunion (registre des décisions) : [String] en JSON.
+    var decisionsJSON: String = "[]"
+    /// Chapitres thématiques : [Chapter] en JSON.
+    var chaptersJSON: String = "[]"
+    /// Fiches de révision : [Flashcard] en JSON.
+    var flashcardsJSON: String = "[]"
+    /// Rangée dans les archives (masquée de la bibliothèque, rien n'est supprimé).
+    var isArchived: Bool = false
+    /// L'utilisateur a indiqué avoir prévenu les participants de l'enregistrement.
+    var consentNoted: Bool = false
 
     /// Audio compressé (AAC). Stocké hors de la base et synchronisé en pièce jointe iCloud.
     @Attribute(.externalStorage) var micAudio: Data?
@@ -183,6 +193,21 @@ final class Meeting {
     }
 
     var isDeleted: Bool { deletedAt != nil }
+
+    var decisions: [String] {
+        get { JSONCoding.decode(decisionsJSON) ?? [] }
+        set { decisionsJSON = JSONCoding.encode(newValue) }
+    }
+
+    var chapters: [Chapter] {
+        get { JSONCoding.decode(chaptersJSON) ?? [] }
+        set { chaptersJSON = JSONCoding.encode(newValue) }
+    }
+
+    var flashcards: [Flashcard] {
+        get { JSONCoding.decode(flashcardsJSON) ?? [] }
+        set { flashcardsJSON = JSONCoding.encode(newValue) }
+    }
 
     /// « #Budget Projet » → « budget projet » : tags en minuscules, sans #.
     static func normalizeTag(_ raw: String) -> String {
@@ -292,7 +317,9 @@ final class Meeting {
             translatedText: translatedText,
             category: category,
             tags: tags,
-            highlights: highlights
+            highlights: highlights,
+            decisions: decisions,
+            consentNoted: consentNoted
         )
     }
 }

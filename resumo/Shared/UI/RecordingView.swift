@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 import UniformTypeIdentifiers
 
 /// Écran d'enregistrement : fond indigo, chrono, onde sonore, transcription en direct,
@@ -13,6 +14,10 @@ struct RecordingView: View {
     @State private var missed: String?
     @State private var missedLoading = false
     @State private var showLiveSummary = false
+    @State private var consentHidden = false
+    @State private var subtitles: [UUID: String] = [:]
+    @State private var subtitleConfig: TranslationSession.Configuration?
+    @State private var showScanner = false
 
     var body: some View {
         ZStack {
@@ -30,6 +35,9 @@ struct RecordingView: View {
                     .textFieldStyle(.plain)
                     .disabled(!controller.isRecording)
                 categoryPicker
+                if controller.isRecording && AppSettings.consentReminder && !controller.consentNoted && !consentHidden {
+                    consentBanner
+                }
                 if controller.isRecording { toolsBar }
                 if let error = controller.lastError {
                     Banner(text: error, systemImage: "exclamationmark.triangle", tint: .white)
@@ -61,6 +69,14 @@ struct RecordingView: View {
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             if let data = try? Data(contentsOf: url) { controller.addPhoto(data) }
         }
+        #if os(iOS)
+        .fullScreenCover(isPresented: $showScanner) {
+            DocumentScanner { pages in pages.forEach { controller.addPhoto($0, caption: "Document scanné") } }
+                .ignoresSafeArea()
+        }
+        #endif
+        .translationTask(subtitleConfig) { session in await translateSubtitles(session) }
+        .onChange(of: controller.liveSegments.count) { _, _ in refreshSubtitles() }
         .confirmationDialog("Abandonner l'enregistrement ?", isPresented: $confirmCancel) {
             Button("Abandonner", role: .destructive) { Task { await controller.cancel() } }
         } message: { Text("L'audio enregistré sera supprimé.") }
@@ -139,6 +155,7 @@ struct RecordingView: View {
             toolButton("Note\(noteCount)", "square.and.pencil") { writingNote = true }
             #if os(iOS)
             toolButton("Photo\(photoCount)", "camera") { showCamera = true }
+            if DocumentScanner.isSupported { toolButton("Scan", "doc.viewfinder") { showScanner = true } }
             #else
             toolButton("Image\(photoCount)", "photo") { showPhotoFile = true }
             #endif
@@ -226,6 +243,10 @@ struct RecordingView: View {
                             Text("\(segment.speaker) · \(TimeFormat.clock(segment.start))")
                                 .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
                             Text(segment.text).foregroundStyle(.white)
+                            if let translated = subtitles[segment.id] {
+                                Text("\(AppSettings.subtitleLanguage.flag) \(translated)")
+                                    .font(.callout).foregroundStyle(.yellow.opacity(0.9))
+                            }
                         }
                     }
                     ForEach(controller.volatileText.sorted(by: { $0.key < $1.key }), id: \.key) { speaker, text in
@@ -242,6 +263,46 @@ struct RecordingView: View {
             .onChange(of: controller.liveSegments.count) {
                 withAnimation { proxy.scrollTo("bottom", anchor: .bottom) }
             }
+        }
+    }
+
+    // MARK: - Consentement (#28) et sous-titres traduits (#12)
+
+    private var consentBanner: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Pense à prévenir les participants", systemImage: "hand.raised.fill").font(.subheadline.weight(.semibold))
+            Text("« J'enregistre pour faire le compte rendu, ça vous va ? »").font(.callout).italic()
+            HStack {
+                Button { controller.consentNoted = true } label: { Label("Accord obtenu", systemImage: "checkmark") }
+                    .buttonStyle(.borderedProminent).tint(.green)
+                Button("Masquer") { consentHidden = true }.buttonStyle(.bordered)
+            }
+            .controlSize(.small)
+        }
+        .foregroundStyle(.white)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func refreshSubtitles() {
+        guard AppSettings.liveSubtitles, controller.isRecording, AppSettings.subtitleLanguage != controller.language else { return }
+        let source = controller.language.translationLanguage
+        let target = Locale.Language(identifier: AppSettings.subtitleLanguage.whisperCode ?? "en")
+        if subtitleConfig?.source == source && subtitleConfig?.target == target {
+            subtitleConfig?.invalidate()
+        } else {
+            subtitleConfig = TranslationSession.Configuration(source: source, target: target)
+        }
+    }
+
+    private func translateSubtitles(_ session: TranslationSession) async {
+        let pending = controller.liveSegments.suffix(6).filter { subtitles[$0.id] == nil }
+        guard !pending.isEmpty else { return }
+        let requests = pending.map { TranslationSession.Request(sourceText: $0.text, clientIdentifier: $0.id.uuidString) }
+        guard let responses = try? await session.translations(from: requests) else { return }
+        for r in responses {
+            if let id = r.clientIdentifier.flatMap(UUID.init(uuidString:)) { subtitles[id] = r.targetText }
         }
     }
 
@@ -315,6 +376,42 @@ struct Waveform: View {
 
 #if os(iOS)
 import UIKit
+
+import VisionKit
+
+/// Scanner de documents (#17) : recadrage automatique ; le texte de chaque page est lu
+/// sur l'appareil (comme les photos) et retrouvé dans la note.
+struct DocumentScanner: UIViewControllerRepresentable {
+    let onPages: ([Data]) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    static var isSupported: Bool { VNDocumentCameraViewController.isSupported }
+
+    func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
+        let controller = VNDocumentCameraViewController()
+        controller.delegate = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ controller: VNDocumentCameraViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
+        let parent: DocumentScanner
+        init(_ parent: DocumentScanner) { self.parent = parent }
+
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+            let pages = (0..<scan.pageCount).compactMap { scan.imageOfPage(at: $0).jpegData(compressionQuality: 0.85) }
+            parent.onPages(pages)
+            parent.dismiss()
+        }
+
+        func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) { parent.dismiss() }
+
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) { parent.dismiss() }
+    }
+}
 
 /// Appareil photo (pour photographier un tableau blanc ou une diapositive).
 struct CameraPicker: UIViewControllerRepresentable {

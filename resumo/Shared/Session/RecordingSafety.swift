@@ -17,6 +17,9 @@ enum RecoveryStore {
         var segments: [TranscriptSegment]
         var notes: [TimedNote]
         var savedAt: Date
+        /// Copies de secours de l'audio (PCM brut) : intervenant + chemin.
+        var audioSpeakers: [String]? = nil
+        var audioPaths: [String]? = nil
     }
 
     private static var url: URL {
@@ -25,8 +28,10 @@ enum RecoveryStore {
         return dir.appendingPathComponent("recording-recovery.json")
     }
 
-    static func save(title: String, start: Date, language: MeetingLanguage, segments: [TranscriptSegment], notes: [TimedNote]) {
-        let snap = Snapshot(title: title, start: start, language: language.rawValue, segments: segments, notes: notes, savedAt: Date())
+    static func save(title: String, start: Date, language: MeetingLanguage, segments: [TranscriptSegment], notes: [TimedNote],
+                     audio: [(speaker: String, path: String)] = []) {
+        let snap = Snapshot(title: title, start: start, language: language.rawValue, segments: segments, notes: notes, savedAt: Date(),
+                            audioSpeakers: audio.map(\.speaker), audioPaths: audio.map(\.path))
         if let data = try? JSONEncoder().encode(snap) { try? data.write(to: url, options: .atomic) }
     }
 
@@ -39,13 +44,35 @@ enum RecoveryStore {
               let data = try? Data(contentsOf: url),
               let snap = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
         clear()
-        guard !snap.segments.isEmpty || !snap.notes.isEmpty else { return }
+        // Audio de secours : converti en WAV lisible (au moins 2 s).
+        var audioFiles: [(speaker: String, url: URL)] = []
+        for (i, path) in (snap.audioPaths ?? []).enumerated() {
+            let raw = URL(fileURLWithPath: path)
+            if let wav = SafetyAudioWriter.wav(fromRaw: raw) {
+                audioFiles.append((snap.audioSpeakers?[safe: i] ?? "Intervenant", wav))
+            }
+            try? FileManager.default.removeItem(at: raw)
+        }
+        guard !snap.segments.isEmpty || !snap.notes.isEmpty || !audioFiles.isEmpty else { return }
         let meeting = Meeting(title: (snap.title.isEmpty ? RecordingController.defaultTitle(for: snap.start) : snap.title) + " (récupérée)",
                               language: MeetingLanguage(rawValue: snap.language) ?? .french)
         meeting.createdAt = snap.start
         meeting.duration = snap.savedAt.timeIntervalSince(snap.start)
         meeting.segments = TranscriptSegment.merged(snap.segments)
         meeting.timedNotes = snap.notes
+        if !audioFiles.isEmpty {
+            // L'audio a pu être sauvé : on retranscrit tout, comme un enregistrement normal.
+            meeting.micAudio = try? Data(contentsOf: audioFiles[0].url)
+            if audioFiles.count > 1 { meeting.systemAudio = try? Data(contentsOf: audioFiles[1].url) }
+            meeting.errorMessage = "Enregistrement interrompu : l'audio et le texte ont été récupérés."
+            context.insert(meeting)
+            try? context.save()
+            Task {
+                await MeetingProcessor.process(meeting, files: audioFiles, liveSegments: nil, context: context) { _ in }
+                for file in audioFiles { try? FileManager.default.removeItem(at: file.url) }
+            }
+            return
+        }
         meeting.errorMessage = "Enregistrement interrompu : le texte reconnu jusqu'à \(snap.savedAt.formatted(date: .omitted, time: .shortened)) a été récupéré (sans l'audio)."
         meeting.status = .ready
         context.insert(meeting)
@@ -98,4 +125,8 @@ enum ImageText {
             return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
         }.value
     }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

@@ -47,6 +47,20 @@ struct SummaryTemplate: Codable, Hashable, Identifiable, Sendable {
         SummaryTemplate(name: "Point rapide", symbol: "bolt.fill", length: .short,
                         instructions: "Va droit au but : décisions prises et qui fait quoi."),
     ]
+
+    /// Modèles prêts à l'emploi (#6), ajoutés à « Mes modèles » d'un geste.
+    static let presets: [SummaryTemplate] = [
+        SummaryTemplate(name: "Client", symbol: "briefcase.fill", length: .standard,
+                        instructions: "Sections : Contexte du client ; Besoins exprimés ; Objections et inquiétudes ; Budget et délais évoqués ; Prochaines étapes (qui, quand). Note tout chiffre cité."),
+        SummaryTemplate(name: "Entretien individuel (1:1)", symbol: "person.2.fill", length: .standard,
+                        instructions: "Sections : Humeur et charge de travail ; Réussites ; Difficultés et blocages ; Feedback donné et reçu ; Objectifs et engagements de chacun. Ton bienveillant, factuel."),
+        SummaryTemplate(name: "Recrutement", symbol: "person.badge.plus", length: .detailed,
+                        instructions: "Sections : Parcours du candidat ; Compétences démontrées (avec exemples) ; Motivations ; Points de vigilance ; Questions du candidat ; Prétentions et disponibilité si évoquées. Reste factuel, sans jugement sur la personne."),
+        SummaryTemplate(name: "Cours", symbol: "graduationcap.fill", length: .detailed,
+                        instructions: "Sections : Plan du cours ; Notions et définitions ; Exemples donnés ; Formules ou dates à retenir ; Questions posées ; À réviser. Garde le vocabulaire exact de l'enseignant."),
+        SummaryTemplate(name: "Réunion de chantier", symbol: "hammer.fill", length: .standard,
+                        instructions: "Sections : Avancement par lot ; Problèmes et réserves constatés ; Décisions ; Actions avec responsable et date ; Points sécurité ; Prochaine visite. Note les quantités, cotes et montants cités."),
+    ]
 }
 
 /// Stockage des modèles (réglages de l'appareil).

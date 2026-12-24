@@ -19,6 +19,8 @@ struct StatsView: View {
                 } else {
                     kpis
                     activityChart
+                    weeksChart
+                    projectsTime
                     categoriesChart
                     topTags
                 }
@@ -101,6 +103,80 @@ struct StatsView: View {
             .frame(height: 180)
         }
         .card()
+    }
+
+    // MARK: - Temps par semaine et par projet (#24)
+
+    private struct WeekPoint: Identifiable { let week: Date; let hours: Double; var id: Date { week } }
+
+    private var weeksChart: some View {
+        let calendar = Calendar.current
+        let thisWeek = calendar.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        let points: [WeekPoint] = (0..<8).reversed().compactMap { offset in
+            guard let start = calendar.date(byAdding: .weekOfYear, value: -offset, to: thisWeek),
+                  let end = calendar.date(byAdding: .weekOfYear, value: 1, to: start) else { return nil }
+            let seconds = notes.filter { $0.createdAt >= start && $0.createdAt < end }.reduce(0) { $0 + $1.duration }
+            return WeekPoint(week: start, hours: seconds / 3600)
+        }
+        let current = points.last?.hours ?? 0
+        let previous = points.dropLast().last?.hours ?? 0
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Heures en réunion · 8 semaines").font(.headline)
+                Spacer()
+                if previous > 0 {
+                    let delta = Int(((current - previous) / previous * 100).rounded())
+                    Text("\(delta >= 0 ? "+" : "")\(delta) % vs sem. dernière")
+                        .font(.caption).foregroundStyle(delta > 0 ? .orange : .green)
+                }
+            }
+            Chart(points) { point in
+                BarMark(x: .value("Semaine", point.week, unit: .weekOfYear), y: .value("Heures", point.hours))
+                    .foregroundStyle(Color.blue.gradient)
+                    .cornerRadius(5)
+            }
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .weekOfYear, count: 1)) { _ in
+                    AxisValueLabel(format: .dateTime.day().month(.abbreviated))
+                }
+            }
+            .frame(height: 160)
+            .accessibilityLabel("Cette semaine : \(String(format: "%.1f", current)) heures")
+        }
+        .card()
+    }
+
+    @ViewBuilder private var projectsTime: some View {
+        let monthAgo = Date().addingTimeInterval(-30 * 86_400)
+        let recent = notes.filter { $0.createdAt >= monthAgo && !$0.project.isEmpty }
+        let byProject = Dictionary(grouping: recent, by: \.project)
+            .map { (name: $0.key, seconds: $0.value.reduce(0) { $0 + $1.duration }, count: $0.value.count) }
+            .sorted { $0.seconds > $1.seconds }
+            .prefix(8)
+        if !byProject.isEmpty {
+            let maxSeconds = byProject.first?.seconds ?? 1
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Temps par projet · 30 jours").font(.headline)
+                ForEach(Array(byProject), id: \.name) { p in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(p.name).font(.callout.weight(.medium))
+                            Spacer()
+                            Text("\(TimeFormat.duration(p.seconds)) · \(p.count) note\(p.count > 1 ? "s" : "")")
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        GeometryReader { geo in
+                            Capsule().fill(.teal.opacity(0.15)).overlay(alignment: .leading) {
+                                Capsule().fill(.teal).frame(width: max(4, geo.size.width * p.seconds / max(maxSeconds, 1)))
+                            }
+                        }
+                        .frame(height: 6)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .card()
+        }
     }
 
     private var categoriesChart: some View {

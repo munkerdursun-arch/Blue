@@ -3,7 +3,8 @@ import Foundation
 /// Empreintes vocales mémorisées : quand tu renommes un intervenant (« Intervenant 2 » → « Mélissa »),
 /// sa voix est retenue ; aux réunions suivantes, elle est reconnue automatiquement.
 /// Les empreintes sont des vecteurs calculés sur l'appareil (modèle de FluidAudio) ; elles restent
-/// sur cet appareil (le micro du Mac et celui de l'iPhone ne donnent pas exactement la même empreinte).
+/// partagées entre tes appareils par iCloud ; une voix apprise ici reste prioritaire, car le micro du Mac
+/// et celui de l'iPhone ne donnent pas exactement la même empreinte.
 enum VoiceprintStore {
     struct Entry: Codable {
         var embedding: [Float]
@@ -22,8 +23,25 @@ enum VoiceprintStore {
         return (try? JSONDecoder().decode([String: Entry].self, from: data)) ?? [:]
     }
 
-    private static func save(_ entries: [String: Entry]) {
+    private static func save(_ entries: [String: Entry], sync: Bool = true) {
         UserDefaults.standard.set(try? JSONEncoder().encode(entries), forKey: key)
+        if sync { Task { @MainActor in CloudSettingsSync.push() } }
+    }
+
+    /// Données à partager par iCloud avec les autres appareils.
+    static func exportData() -> Data? { UserDefaults.standard.data(forKey: key) }
+
+    /// Ajoute les voix apprises sur un autre appareil. Une voix déjà connue ici n'est pas
+    /// remplacée : le micro de chaque appareil donne une empreinte un peu différente.
+    static func merge(_ data: Data) {
+        guard let remote = try? JSONDecoder().decode([String: Entry].self, from: data) else { return }
+        var entries = all()
+        var changed = false
+        for (name, entry) in remote where entries[name] == nil {
+            entries[name] = entry
+            changed = true
+        }
+        if changed { save(entries, sync: false) }
     }
 
     /// Mémorise (ou affine) la voix d'une personne.

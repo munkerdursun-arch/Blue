@@ -10,6 +10,7 @@ struct TodayCard: View {
     var router = AppRouter.shared
     @State private var summarizing: UUID?
     @State private var briefFor: EKEventInfo?
+    @State private var scheduleTick = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -40,7 +41,7 @@ struct TodayCard: View {
     private var event: EKEventInfo? {
         guard let e = CalendarService.shared.currentEvent() ?? CalendarService.shared.upcomingEvents(hours: 24).first else { return nil }
         return EKEventInfo(title: e.title ?? "Réunion", start: e.startDate,
-                           attendees: CalendarService.attendees(of: e), id: e.eventIdentifier ?? "")
+                           attendees: CalendarService.attendees(of: e), id: e.eventIdentifier ?? "", end: e.endDate)
     }
 
     private var dueToday: [(note: Meeting, item: ActionItem)] {
@@ -72,6 +73,18 @@ struct TodayCard: View {
                     Text(event.start, format: .dateTime.hour().minute()).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                if event.start > Date() {
+                    let scheduled = ScheduledRecordings.isScheduled(eventID: event.id, start: event.start)
+                    Button {
+                        if !scheduled { ScheduledRecordings.schedule(event); scheduleTick.toggle() }
+                    } label: {
+                        Label(scheduled ? "Programmé" : "Programmer", systemImage: scheduled ? "checkmark.circle.fill" : "timer")
+                    }
+                    .buttonStyle(SoftButtonStyle())
+                    .disabled(scheduled)
+                    .help("Enregistrer automatiquement cette réunion à l'heure prévue")
+                    .id(scheduleTick)
+                }
                 Button { briefFor = event } label: { Label("Brief", systemImage: "doc.text.magnifyingglass") }
                     .buttonStyle(SoftButtonStyle())
                     .help("Ce qui s'est dit la dernière fois et ce qui reste à faire")
@@ -189,4 +202,6 @@ struct EKEventInfo: Identifiable {
     let start: Date
     let attendees: String
     let id: String
+    var end: Date = Date()
+    var eventID: String { id }
 }

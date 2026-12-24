@@ -40,8 +40,15 @@ struct NoteDetailView: View {
 
     @State private var translationTarget: MeetingLanguage = .french
     @State private var translationConfig: TranslationSession.Configuration?
+    @State private var transcriptQuery = ""
+    @State private var matchIndex = 0
+    @State private var showFlashcards = false
+    @State private var reader = SpeechReader.shared
+    @AppStorage(SettingsKey.readingFontSize) private var readingFontSize = 17.0
+    @AppStorage("readingMode") private var readingMode = false
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
@@ -61,8 +68,16 @@ struct NoteDetailView: View {
             }
             .padding(.horizontal)
             .padding(.bottom, player.isReady ? 110 : 30)
-            .frame(maxWidth: 820, alignment: .leading)
+            .frame(maxWidth: readingMode ? 680 : 820, alignment: .leading)
             .frame(maxWidth: .infinity)
+        }
+        .onChange(of: matchIndex) { _, _ in
+            if let id = currentMatchID { withAnimation { proxy.scrollTo(id, anchor: .center) } }
+        }
+        .onChange(of: transcriptQuery) { _, _ in
+            matchIndex = 0
+            if let id = currentMatchID { withAnimation { proxy.scrollTo(id, anchor: .center) } }
+        }
         }
         .themedBackground()
         .overlay(alignment: .bottom) { if player.isReady && AppLock.shared.isReadable(meeting) { playerBar } }
@@ -75,6 +90,8 @@ struct NoteDetailView: View {
         .onDisappear { player.tearDown() }
         .translationTask(translationConfig) { session in await translate(with: session) }
         .sheet(item: $openFormat) { FormatResultView(meeting: meeting, format: $0) }
+        .sheet(isPresented: $showFlashcards) { SheetContainer(close: "Fermer", content: FlashcardsView(meeting: meeting)) }
+        .onDisappear { if reader.isSpeaking { reader.toggle("", language: "") } }
         .sheet(item: $editingTask) { item in TaskEditor(meeting: meeting, item: item) }
         .sheet(isPresented: $creatingTask) { TaskEditor(meeting: meeting, item: nil) }
         .sheet(isPresented: $showRecap) { SheetContainer(close: "OK", content: RecapMailSheet(meeting: meeting)) }
@@ -307,8 +324,21 @@ struct NoteDetailView: View {
         } else {
             nextStepCard
             VStack(alignment: .leading, spacing: 8) {
-                Label("Résumé", systemImage: "sparkles").font(.headline).foregroundStyle(Theme.accent)
-                Text(meeting.summary).textSelection(.enabled)
+                HStack {
+                    Label("Résumé", systemImage: "sparkles").font(.headline).foregroundStyle(Theme.accent)
+                    Spacer()
+                    Button { readAloud() } label: {
+                        Image(systemName: reader.isSpeaking ? "stop.circle.fill" : "speaker.wave.2.circle")
+                            .font(.title3)
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Theme.accent)
+                    .accessibilityLabel(reader.isSpeaking ? "Arrêter la lecture" : "Lire le résumé à voix haute")
+                    .help("Lire le résumé à voix haute")
+                }
+                Text(meeting.summary)
+                    .font(readingMode ? .system(size: readingFontSize, design: .serif) : .body)
+                    .lineSpacing(readingMode ? 5 : 0)
+                    .textSelection(.enabled)
             }
             .card()
 
@@ -344,7 +374,20 @@ struct NoteDetailView: View {
         }
 
         tasksCard
+        if !meeting.summary.isEmpty { DecisionsCard(meeting: meeting) }
+        ChaptersCard(meeting: meeting) { time in seekOrShow(time) }
         CommitmentsCard(meeting: meeting)
+        SeriesCard(meeting: meeting)
+        FiguresAndDatesCard(meeting: meeting) { time in seekOrShow(time) }
+        AnalysisCard(meeting: meeting) { time in seekOrShow(time) }
+        if meeting.category == .lecture || !meeting.flashcards.isEmpty {
+            Button { showFlashcards = true } label: {
+                Label(meeting.flashcards.isEmpty ? "Créer des fiches de révision" : "Réviser (\(meeting.flashcards.count) fiches)",
+                      systemImage: "rectangle.on.rectangle.angled")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(SoftButtonStyle())
+        }
         if !meeting.highlights.isEmpty { highlightsCard }
         if !meeting.timedNotes.isEmpty {
             TimedNotesCard(meeting: meeting) { time in player.seek(to: max(0, time - 3), play: true) }
@@ -462,6 +505,7 @@ struct NoteDetailView: View {
                 .foregroundStyle(.secondary).card()
         } else {
             VStack(alignment: .leading, spacing: 6) {
+                transcriptSearchBar
                 HStack(spacing: 6) {
                     Text("Intervenants").font(.caption).foregroundStyle(.secondary)
                     ForEach(meeting.speakers, id: \.self) { speaker in
@@ -490,7 +534,8 @@ struct NoteDetailView: View {
                             segmentMenu(segment)
                         }
                         Button { player.seek(to: segment.start, play: true) } label: {
-                            Text(segment.text)
+                            Text(Highlight.text(segment.text, query: transcriptQuery))
+                                .font(readingMode ? .system(size: readingFontSize) : .body)
                                 .foregroundStyle(.primary)
                                 .multilineTextAlignment(.leading)
                                 .underline(doubtful, color: .orange)
@@ -499,8 +544,10 @@ struct NoteDetailView: View {
                         .buttonStyle(.plain)
                     }
                     .padding(10)
-                    .background(isCurrent ? Theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 12))
+                    .background(isCurrent ? Theme.accentSoft : (segment.id == currentMatchID ? Color.yellow.opacity(0.18) : .clear),
+                                in: RoundedRectangle(cornerRadius: 12))
                     .contextMenu { segmentActions(segment) }
+                    .id(segment.id)
                 }
                 if !meeting.engine.isEmpty {
                     Text("Moteur : \(meeting.engine)").font(.caption2).foregroundStyle(.tertiary).padding(.top, 8)
@@ -511,6 +558,54 @@ struct NoteDetailView: View {
     }
 
     static let doubtThreshold = 0.5
+
+    // MARK: - Recherche dans la note, lecture, mode lecture
+
+    private var matchingSegments: [TranscriptSegment] {
+        let q = transcriptQuery.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 2 else { return [] }
+        return meeting.segments.filter { $0.text.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
+    private var currentMatchID: UUID? {
+        let matches = matchingSegments
+        guard !matches.isEmpty else { return nil }
+        return matches[min(matchIndex, matches.count - 1)].id
+    }
+
+    private var transcriptSearchBar: some View {
+        let count = matchingSegments.count
+        return HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Rechercher dans cette note", text: $transcriptQuery)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+            if !transcriptQuery.isEmpty {
+                Text(count == 0 ? "0" : "\(min(matchIndex, count - 1) + 1)/\(count)")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Button { matchIndex = (matchIndex - 1 + max(count, 1)) % max(count, 1) } label: { Image(systemName: "chevron.up") }
+                    .buttonStyle(.plain).disabled(count < 2).accessibilityLabel("Résultat précédent")
+                Button { matchIndex = (matchIndex + 1) % max(count, 1) } label: { Image(systemName: "chevron.down") }
+                    .buttonStyle(.plain).disabled(count < 2).accessibilityLabel("Résultat suivant")
+                Button { transcriptQuery = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain).accessibilityLabel("Effacer la recherche")
+            }
+        }
+        .padding(8)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.bottom, 6)
+    }
+
+    private func seekOrShow(_ time: Double) {
+        if player.isReady { player.seek(to: max(0, time), play: true) } else { tab = .transcript }
+    }
+
+    private func readAloud() {
+        var text = meeting.summary
+        if !meeting.decisions.isEmpty { text += "\n" + meeting.decisions.joined(separator: ". ") }
+        let summaryLanguage = AppSettings.summaryLanguage
+        reader.toggle(text, language: summaryLanguage == .auto ? "fr-FR" : summaryLanguage.rawValue)
+    }
 
     private struct ClipStart: Identifiable { let time: Double; var id: Double { time } }
 
@@ -725,12 +820,15 @@ struct NoteDetailView: View {
                 Text(TimeFormat.clock(player.currentTime)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
                 Button { player.skip(-15) } label: { Image(systemName: "gobackward.15").font(.title3) }
+                    .accessibilityLabel("Reculer de 15 secondes")
                 Button { player.togglePlay() } label: {
                     Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                         .font(.system(size: 40)).foregroundStyle(Theme.accent)
                 }
                 .padding(.horizontal, 18)
+                .accessibilityLabel(player.isPlaying ? "Pause" : "Lecture")
                 Button { player.skip(15) } label: { Image(systemName: "goforward.15").font(.title3) }
+                    .accessibilityLabel("Avancer de 15 secondes")
                 Spacer()
                 Menu {
                     Picker("Vitesse", selection: Binding(get: { player.rate }, set: { player.rate = $0 })) {
@@ -763,7 +861,10 @@ struct NoteDetailView: View {
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         ToolbarItem {
             Menu {
-                let snap = meeting.snapshot
+                let snap = Redactor.forSharing(meeting.snapshot)
+                if AppSettings.redactSharing {
+                    Text("Données sensibles masquées (téléphones, IBAN, e-mails…)")
+                }
                 ShareLink(item: PDFExport(snapshot: snap), preview: SharePreview("\(snap.title).pdf")) { Label("PDF", systemImage: "doc.richtext") }
                 ShareLink(item: MarkdownExport(snapshot: snap), preview: SharePreview("\(snap.title).md")) { Label("Markdown", systemImage: "number") }
                 ShareLink(item: TextExport(snapshot: snap), preview: SharePreview("\(snap.title).txt")) { Label("Texte", systemImage: "doc.plaintext") }
@@ -796,7 +897,21 @@ struct NoteDetailView: View {
                     }
                 } label: { Label("Copier le lien privé", systemImage: "link") }
                 Divider()
-                Button { meeting.isLocked.toggle(); save() } label: {
+                Toggle(isOn: $readingMode) { Label("Mode lecture", systemImage: "textformat.size") }
+                if readingMode {
+                    Menu("Taille du texte") {
+                        ForEach([15.0, 17, 19, 22, 26], id: \.self) { size in
+                            Button { readingFontSize = size } label: {
+                                Label("\(Int(size)) pt", systemImage: readingFontSize == size ? "checkmark" : "textformat")
+                            }
+                        }
+                    }
+                }
+                Button { meeting.isArchived.toggle(); save(); SpotlightIndex.index(meeting) } label: {
+                    Label(meeting.isArchived ? "Sortir des archives" : "Archiver", systemImage: meeting.isArchived ? "tray.and.arrow.up" : "archivebox")
+                }
+                Divider()
+                Button { meeting.isLocked.toggle(); save(); SpotlightIndex.index(meeting) } label: {
                     Label(meeting.isLocked ? "Ne plus verrouiller" : "Verrouiller (Face ID)", systemImage: meeting.isLocked ? "lock.open" : "lock")
                 }
                 Button(role: .destructive) { confirmDelete = true } label: { Label("Mettre à la corbeille", systemImage: "trash") }

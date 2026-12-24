@@ -9,6 +9,8 @@ struct ResumoWidgetsBundle: WidgetBundle {
         RecordingLiveActivity()
         RecordControl()
         DictateControl()
+        MarkMomentControl()
+        StopRecordingControl()
         QuickRecordWidget()
         TasksWidget()
     }
@@ -110,6 +112,30 @@ struct DictateControl: ControlWidget {
         }
         .displayName("Dicter un texte")
         .description("Dictée transcrite sur l'iPhone puis copiée.")
+    }
+}
+
+struct MarkMomentControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "resumo.control.mark") {
+            ControlWidgetButton(action: MarkMomentIntent()) {
+                Label("Marquer", systemImage: "flag.fill")
+            }
+        }
+        .displayName("Marquer ce moment")
+        .description("Ajoute un repère à l'enregistrement en cours.")
+    }
+}
+
+struct StopRecordingControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "resumo.control.stop") {
+            ControlWidgetButton(action: StopMeetingIntent()) {
+                Label("Arrêter", systemImage: "stop.circle.fill")
+            }
+        }
+        .displayName("Arrêter l'enregistrement")
+        .description("Termine l'enregistrement Résumo en cours.")
     }
 }
 

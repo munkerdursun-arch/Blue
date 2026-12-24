@@ -1,4 +1,5 @@
 import EventKit
+import SwiftData
 import Foundation
 import UserNotifications
 
@@ -75,6 +76,17 @@ final class CalendarService {
             let content = UNMutableNotificationContent()
             content.title = "Ta semaine est prête"
             content.body = "Sujets, décisions, une idée à reprendre et ce qui t'attend."
+            // Chiffres de la semaine en cours (mis à jour à chaque ouverture de l'app).
+            if let week = Calendar.current.dateInterval(of: .weekOfYear, for: Date()) {
+                let all = (try? ModelStore.shared.mainContext.fetch(FetchDescriptor<Meeting>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
+                let notes = all.filter { week.contains($0.createdAt) }
+                if !notes.isEmpty {
+                    let decisions = notes.reduce(0) { $0 + $1.decisions.count }
+                    let open = notes.reduce(0) { $0 + $1.openTaskCount }
+                    let hours = notes.reduce(0) { $0 + $1.duration } / 3600
+                    content.body = "\(notes.count) note\(notes.count > 1 ? "s" : ""), \(String(format: "%.1f", hours)) h enregistrées, \(decisions) décision\(decisions > 1 ? "s" : ""), \(open) tâche\(open > 1 ? "s" : "") ouverte\(open > 1 ? "s" : ""). Touche pour le bilan."
+                }
+            }
             content.sound = .default
             content.userInfo = ["kind": "week"]
             var comps = DateComponents()
@@ -87,12 +99,20 @@ final class CalendarService {
 
         guard AppSettings.calendarReminders, hasAccess else { return }
         let now = Date()
+        let notes = (try? ModelStore.shared.mainContext.fetch(FetchDescriptor<Meeting>(
+            predicate: #Predicate { $0.deletedAt == nil }, sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? []
         for event in upcomingEvents().prefix(30) {
             let fireDate = event.startDate.addingTimeInterval(-15 * 60)
             guard fireDate > now.addingTimeInterval(5) else { continue }
             let content = UNMutableNotificationContent()
             content.title = event.title ?? "Réunion"
             content.body = "Commence dans 15 minutes (\(event.startDate.formatted(date: .omitted, time: .shortened))). Touche « Enregistrer » au moment venu."
+            // Engagements encore ouverts des participants (bonus) : à avoir en tête avant d'entrer.
+            let people = Self.attendees(of: event).components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            let open = Commitments.open(for: people, in: notes).filter { !$0.note.isLocked }.prefix(3)
+            if !open.isEmpty {
+                content.body += "\nEn attente : " + open.map { "\($0.task.owner) – \($0.task.task)" }.joined(separator: " ; ")
+            }
             content.sound = .default
             content.categoryIdentifier = NotificationService.meetingCategory
             content.userInfo = [

@@ -22,5 +22,29 @@ struct ResumoShortcuts: AppShortcutsProvider {
             shortTitle: "Dicter",
             systemImageName: "mic.fill"
         )
+        AppShortcut(
+            intent: MarkMomentIntent(),
+            phrases: ["Marquer ce moment dans \(.applicationName)", "Repère \(.applicationName)"],
+            shortTitle: "Marquer",
+            systemImageName: "flag.fill"
+        )
+        AppShortcut(
+            intent: StopMeetingIntent(),
+            phrases: ["Arrêter \(.applicationName)", "Fin de réunion \(.applicationName)"],
+            shortTitle: "Arrêter",
+            systemImageName: "stop.circle.fill"
+        )
+        AppShortcut(
+            intent: SummarizePeriodIntent(),
+            phrases: ["Résume ma semaine avec \(.applicationName)", "Bilan \(.applicationName)"],
+            shortTitle: "Résumer une période",
+            systemImageName: "calendar"
+        )
+        AppShortcut(
+            intent: SearchNotesIntent(),
+            phrases: ["Chercher dans \(.applicationName)"],
+            shortTitle: "Chercher",
+            systemImageName: "magnifyingglass"
+        )
     }
 }

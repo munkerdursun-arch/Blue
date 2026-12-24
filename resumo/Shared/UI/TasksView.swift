@@ -6,6 +6,7 @@ struct TasksView: View {
     @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
     @State private var showDone = false
+    @AppStorage("tasksAsBoard") private var asBoard = false
     @State private var editing: TaskRef?
 
     /// Une tâche et la note qui la contient.
@@ -59,6 +60,10 @@ struct TasksView: View {
     var body: some View {
         let groups = grouped
         let openCount = notes.reduce(0) { $0 + $1.openTaskCount }
+        Group {
+        if asBoard {
+            TaskBoardView(notes: notes) { editing = $0 }
+        } else {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 summaryCard(open: openCount)
@@ -90,9 +95,23 @@ struct TasksView: View {
             .padding(.horizontal)
             .padding(.bottom, 120)
         }
+        }
+        }
         .themedBackground()
         .navigationTitle("Tâches")
+        .task {
+            // Tâches cochées dans l'app Rappels : reportées ici.
+            if RemindersService.shared.pullCompletion(from: notes) > 0 { try? context.save() }
+        }
         .toolbar {
+            ToolbarItem {
+                Picker("Affichage", selection: $asBoard) {
+                    Label("Liste", systemImage: "list.bullet").tag(false)
+                    Label("Tableau", systemImage: "rectangle.split.3x1").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityLabel("Affichage des tâches")
+            }
             ToolbarItem {
                 Toggle(isOn: $showDone.animation()) { Label("Afficher les terminées", systemImage: "checkmark.circle") }
             }

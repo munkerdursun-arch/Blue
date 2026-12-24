@@ -1,4 +1,5 @@
 import Combine
+import CoreSpotlight
 import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
@@ -71,7 +72,21 @@ struct RootView: View {
             RecoveryStore.recover(context: ModelStore.shared.mainContext)
             Maintenance.run(context: ModelStore.shared.mainContext)
             await MeetingProcessor.recoverInterrupted(context: ModelStore.shared.mainContext)
+            CloudSettingsSync.start()
+            SyncMonitor.shared.start()
+            ScheduledRecordings.startMonitoring()
+            SpotlightIndex.reindexAll(context: ModelStore.shared.mainContext)
             await SiriBridge.reindex()
+        }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            if let id = SpotlightIndex.noteID(from: activity) { router.openNoteID = id }
+        }
+        .onChange(of: router.openNoteID) { _, id in
+            guard let id, let note = meetings.first(where: { $0.id == id }) else { return }
+            router.openNoteID = nil
+            tab = .library
+            libraryPath = NavigationPath()
+            libraryPath.append(note)
         }
         .sheet(isPresented: Binding(get: { recorder.showSetup }, set: { recorder.showSetup = $0 })) {
             RecordingSetupView()
@@ -121,6 +136,8 @@ struct RootView: View {
             case "record": Task { await recorder.start() }
             case "dictate": dictationAutoStart = true; showDictation = true
             case "tasks": tab = .tasks
+            case "stop": Task { await recorder.stop() }
+            case "mark": recorder.addHighlight()
             default: break
             }
         }
@@ -144,6 +161,7 @@ struct RootView: View {
         case .stopMeeting: Task { await recorder.stop() }
         case .dictate: dictationAutoStart = true; showDictation = true
         case .weekReview: router.showWeekReview = true
+        case .markMoment: recorder.addHighlight()
         case nil: break
         }
     }

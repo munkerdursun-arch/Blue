@@ -43,6 +43,34 @@ struct TemplatesView: View {
                     editing = SummaryTemplate(name: "")
                 } label: { Label("Nouveau modèle", systemImage: "plus") }
             }
+
+            let missing = SummaryTemplate.presets.filter { preset in !templates.contains { $0.name == preset.name } }
+            if !missing.isEmpty {
+                Section {
+                    ForEach(missing) { preset in
+                        Button {
+                            var copy = preset
+                            copy.id = UUID()
+                            templates.append(copy)
+                            TemplateStore.save(templates)
+                        } label: {
+                            HStack(spacing: 12) {
+                                IconBadge(symbol: preset.symbol, color: .secondary, size: 32)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(preset.name).foregroundStyle(.primary)
+                                    Text(preset.instructions).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                                Spacer()
+                                Image(systemName: "plus.circle.fill").foregroundStyle(Theme.accent)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Ajouter le modèle \(preset.name)")
+                    }
+                } header: {
+                    Text("Modèles prêts à l'emploi")
+                }
+            }
         }
         .formStyle(.grouped)
         .navigationTitle("Mes modèles")

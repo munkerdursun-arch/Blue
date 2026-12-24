@@ -49,4 +49,27 @@ final class RemindersService {
               let reminder = store.calendarItem(withIdentifier: reminderID) as? EKReminder else { return }
         try? store.remove(reminder, commit: true)
     }
+
+    /// Synchro dans l'autre sens (#21) : une tâche cochée dans l'app Rappels est cochée dans Résumo.
+    @discardableResult
+    func pullCompletion(from notes: [Meeting]) -> Int {
+        guard hasAccess else { return 0 }
+        var changed = 0
+        for note in notes {
+            var items = note.actionItems
+            var touched = false
+            for i in items.indices {
+                guard let id = items[i].reminderID, !id.isEmpty,
+                      let reminder = store.calendarItem(withIdentifier: id) as? EKReminder else { continue }
+                if reminder.isCompleted != items[i].done {
+                    items[i].done = reminder.isCompleted
+                    if reminder.isCompleted { items[i].inProgress = false }
+                    touched = true
+                    changed += 1
+                }
+            }
+            if touched { note.actionItems = items }
+        }
+        return changed
+    }
 }

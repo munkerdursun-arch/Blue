@@ -31,6 +31,19 @@ enum SettingsKey {
     static let floatingWindow = "floatingWindow"
     static let siteURL = "privateSiteURL"
     static let contactEmails = "contactEmails"
+    static let redactSharing = "redactSharing"
+    static let consentReminder = "consentReminder"
+    static let noiseReduction = "noiseReduction"
+    static let autoArchiveMonths = "autoArchiveMonths"
+    static let autoLockCategories = "autoLockCategories"
+    static let noteReadyNotification = "noteReadyNotification"
+    static let autoExportFolder = "autoExportFolder"
+    static let readingFontSize = "readingFontSize"
+    static let liveSubtitles = "liveSubtitles"
+    static let subtitleLanguage = "subtitleLanguage"
+    static let suggestedTerms = "suggestedTerms"
+    static let dismissedTerms = "dismissedTerms"
+    static let iCloudSettingsSync = "iCloudSettingsSync"
 }
 
 /// Moteur d'IA pour les résumés et les noms des intervenants.
@@ -80,6 +93,17 @@ enum AppSettings {
             SettingsKey.liveSummary: true,
             SettingsKey.nightProcessing: true,
             SettingsKey.floatingWindow: true,
+            SettingsKey.redactSharing: true,
+            SettingsKey.consentReminder: true,
+            SettingsKey.noiseReduction: true,
+            SettingsKey.autoArchiveMonths: 0,
+            SettingsKey.autoLockCategories: "",
+            SettingsKey.noteReadyNotification: true,
+            SettingsKey.autoExportFolder: "",
+            SettingsKey.readingFontSize: 19.0,
+            SettingsKey.liveSubtitles: false,
+            SettingsKey.subtitleLanguage: MeetingLanguage.english.rawValue,
+            SettingsKey.iCloudSettingsSync: true,
         ])
     }
 
@@ -118,6 +142,38 @@ enum AppSettings {
         set { d.set(newValue, forKey: SettingsKey.contactEmails) }
     }
     static var weeklyReview: Bool { d.bool(forKey: SettingsKey.weeklyReview) }
+    static var redactSharing: Bool { d.bool(forKey: SettingsKey.redactSharing) }
+    static var consentReminder: Bool { d.bool(forKey: SettingsKey.consentReminder) }
+    static var noiseReduction: Bool { d.bool(forKey: SettingsKey.noiseReduction) }
+    /// 0 = jamais d'archivage automatique.
+    static var autoArchiveMonths: Int { d.integer(forKey: SettingsKey.autoArchiveMonths) }
+    /// Catégories verrouillées automatiquement (rawValue de NoteCategory).
+    static var autoLockCategories: Set<String> {
+        get { Set((d.string(forKey: SettingsKey.autoLockCategories) ?? "").split(separator: ",").map(String.init)) }
+        set { d.set(newValue.sorted().joined(separator: ","), forKey: SettingsKey.autoLockCategories) }
+    }
+    static var noteReadyNotification: Bool { d.bool(forKey: SettingsKey.noteReadyNotification) }
+    static var autoExportFolder: String { d.string(forKey: SettingsKey.autoExportFolder) ?? "" }
+    static var liveSubtitles: Bool { d.bool(forKey: SettingsKey.liveSubtitles) }
+    static var subtitleLanguage: MeetingLanguage {
+        MeetingLanguage(rawValue: d.string(forKey: SettingsKey.subtitleLanguage) ?? "") ?? .english
+    }
+    /// Termes nouveaux repérés dans les transcriptions, proposés pour le vocabulaire.
+    static var suggestedTerms: [String] {
+        get { d.stringArray(forKey: SettingsKey.suggestedTerms) ?? [] }
+        set { d.set(Array(newValue.prefix(40)), forKey: SettingsKey.suggestedTerms) }
+    }
+    static var dismissedTerms: [String] {
+        get { d.stringArray(forKey: SettingsKey.dismissedTerms) ?? [] }
+        set { d.set(Array(newValue.suffix(300)), forKey: SettingsKey.dismissedTerms) }
+    }
+    static var iCloudSettingsSync: Bool { d.bool(forKey: SettingsKey.iCloudSettingsSync) }
+    /// Ajoute des termes au vocabulaire personnel (sans doublon).
+    static func addToVocabulary(_ terms: [String]) {
+        var current = vocabulary
+        for t in terms where !current.contains(where: { $0.caseInsensitiveCompare(t) == .orderedSame }) { current.append(t) }
+        d.set(current.joined(separator: "\n"), forKey: SettingsKey.vocabulary)
+    }
     static var calendarReminders: Bool { d.bool(forKey: SettingsKey.calendarReminders) }
     static var captureSystemAudio: Bool { d.bool(forKey: SettingsKey.captureSystemAudio) }
     static var meetingDetection: Bool { d.bool(forKey: SettingsKey.meetingDetection) }

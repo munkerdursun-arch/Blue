@@ -75,3 +75,50 @@ struct ResumoTests {
         #expect(PeopleIndex.matches("Mélissa", "melissa martin"))
     }
 }
+
+// MARK: - Lot 5
+
+@Test func redactorMasksSensitiveData() {
+    let text = "Appelle le 06 12 34 56 78 ou écris à test@exemple.fr, IBAN FR76 3000 6000 0112 3456 7890 189, au 12 rue des Lilas."
+    let out = Redactor.redact(text)
+    #expect(!out.contains("06 12 34 56 78"))
+    #expect(!out.contains("test@exemple.fr"))
+    #expect(!out.contains("FR76 3000"))
+    #expect(!out.contains("rue des Lilas"))
+    #expect(out.contains("[téléphone masqué]"))
+}
+
+@Test func backupEncryptionRoundTrip() throws {
+    let data = Data("notes secrètes".utf8)
+    let sealed = try BackupCrypto.encrypt(data, password: "motdepasse1")
+    #expect(sealed != data)
+    #expect(try BackupCrypto.decrypt(sealed, password: "motdepasse1") == data)
+    #expect(throws: BackupCrypto.CryptoError.self) { try BackupCrypto.decrypt(sealed, password: "mauvais") }
+}
+
+@Test func analysisCountsTalkTimeAndUnansweredQuestions() {
+    let segments = [
+        TranscriptSegment(start: 0, end: 30, text: "On valide le budget ?", speaker: "Anne"),
+        TranscriptSegment(start: 30, end: 40, text: "Oui, euh, on valide.", speaker: "Moi"),
+        TranscriptSegment(start: 40, end: 50, text: "Et la date de livraison ?", speaker: "Anne"),
+        TranscriptSegment(start: 50, end: 60, text: "Je regarde aussi le planning.", speaker: "Anne"),
+    ]
+    let analysis = MeetingAnalysis(segments: segments, me: "Moi")
+    #expect(analysis.shares.first?.speaker == "Anne")
+    #expect(analysis.questions.count == 2)
+    #expect(analysis.unanswered.count == 1)
+}
+
+@Test func keyFiguresAndSeriesKey() {
+    let figures = KeyFigures.extract(from: [TranscriptSegment(start: 5, end: 9, text: "Le devis est à 12 500 € et 30 % d'acompte.", speaker: "A")])
+    #expect(figures.contains { $0.text.contains("12 500") })
+    #expect(figures.contains { $0.text.contains("30 %") })
+    #expect(MeetingSeries.key(for: "Point équipe du 12/03") == MeetingSeries.key(for: "Point équipe du 19/03"))
+}
+
+@Test func termSuggestionsFindAcronyms() {
+    let text = "On passe par le CRM. Le CRM doit être prêt. On installe Kubernetes. Avec Kubernetes on gagne du temps."
+    let found = TermSuggester.candidates(in: text, known: [])
+    #expect(found.contains("CRM"))
+    #expect(found.contains("Kubernetes"))
+}

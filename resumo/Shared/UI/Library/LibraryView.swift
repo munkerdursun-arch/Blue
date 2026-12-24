@@ -5,7 +5,7 @@ import SwiftUI
 /// Utilisée telle quelle sur iPhone (dans une NavigationStack).
 struct LibraryView: View {
     @Environment(\.modelContext) private var context
-    @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
+    @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil && $0.isArchived == false }, sort: \Meeting.createdAt, order: .reverse) private var notes: [Meeting]
     @Query(sort: [SortDescriptor(\Folder.sortIndex), SortDescriptor(\Folder.createdAt)]) private var folders: [Folder]
 
     @State private var search = ""
@@ -84,6 +84,17 @@ struct LibraryView: View {
             Divider().padding(.leading, 64)
             NavigationLink { ProjectsView() } label: {
                 CollectionRow(symbol: "square.stack.3d.up.fill", color: .teal, title: "Projets", count: ProjectIndex.all(in: notes).count)
+            }
+            .buttonStyle(.plain)
+            Divider().padding(.leading, 64)
+            NavigationLink { DecisionsView() } label: {
+                CollectionRow(symbol: "checkmark.seal.fill", color: .green, title: "Décisions",
+                              count: notes.reduce(0) { $0 + $1.decisions.count })
+            }
+            .buttonStyle(.plain)
+            Divider().padding(.leading, 64)
+            NavigationLink { ArchivesView() } label: {
+                CollectionRow(symbol: "archivebox.fill", color: .brown, title: "Archives", count: 0)
             }
             .buttonStyle(.plain)
         }

@@ -38,9 +38,13 @@ enum Exporter {
         var out = "# \(m.title)\n\n"
         out += "*\(dateFormatter.string(from: m.createdAt)) · \(TimeFormat.duration(m.duration)) · \(m.language.label)*\n\n"
         if !m.attendees.isEmpty { out += "**Participants :** \(m.attendees)\n\n" }
+        if m.consentNoted { out += "*\(MeetingSnapshot.consentLine)*\n\n" }
         if !m.summary.isEmpty { out += "## Résumé\n\n\(m.summary)\n\n" }
         if !m.keyPoints.isEmpty {
             out += "## Points clés\n\n" + m.keyPoints.map { "- \($0)" }.joined(separator: "\n") + "\n\n"
+        }
+        if !m.decisions.isEmpty {
+            out += "## Décisions\n\n" + m.decisions.map { "- \($0)" }.joined(separator: "\n") + "\n\n"
         }
         if !m.actionItems.isEmpty {
             out += "## Tâches\n\n"
@@ -63,8 +67,10 @@ enum Exporter {
     static func plainText(_ m: MeetingSnapshot) -> String {
         var out = "\(m.title)\n\(dateFormatter.string(from: m.createdAt)) — \(TimeFormat.duration(m.duration))\n"
         if !m.attendees.isEmpty { out += "Participants : \(m.attendees)\n" }
+        if m.consentNoted { out += "\(MeetingSnapshot.consentLine)\n" }
         if !m.summary.isEmpty { out += "\nRÉSUMÉ\n\(m.summary)\n" }
         if !m.keyPoints.isEmpty { out += "\nPOINTS CLÉS\n" + m.keyPoints.map { "• \($0)" }.joined(separator: "\n") + "\n" }
+        if !m.decisions.isEmpty { out += "\nDÉCISIONS\n" + m.decisions.map { "✓ \($0)" }.joined(separator: "\n") + "\n" }
         if !m.actionItems.isEmpty {
             out += "\nTÂCHES\n" + m.actionItems.map { "☐ \($0.task)\($0.owner.isEmpty ? "" : " — \($0.owner)")" }.joined(separator: "\n") + "\n"
         }
@@ -91,6 +97,7 @@ enum Exporter {
         add(m.title, size: 20, bold: true, spacingAfter: 4)
         add("\(dateFormatter.string(from: m.createdAt)) — \(TimeFormat.duration(m.duration))", size: 10, spacingAfter: 4)
         if !m.attendees.isEmpty { add("Participants : \(m.attendees)", size: 10, spacingAfter: 12) }
+        if m.consentNoted { add(MeetingSnapshot.consentLine, size: 9, spacingAfter: 12) }
         if !m.summary.isEmpty { add("Résumé", size: 14, bold: true); add(m.summary, size: 11, spacingAfter: 12) }
         if !m.keyPoints.isEmpty {
             add("Points clés", size: 14, bold: true)

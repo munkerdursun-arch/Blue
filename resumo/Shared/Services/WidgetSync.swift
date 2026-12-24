@@ -11,6 +11,8 @@ final class AppRouter {
     var showWeekReview = false
     var showCombine = false
     var showTemplates = false
+    /// Note à ouvrir (Spotlight, notification « note prête »).
+    var openNoteID: UUID?
 }
 
 /// Échange avec le grand widget « Tâches » : publication des tâches ouvertes

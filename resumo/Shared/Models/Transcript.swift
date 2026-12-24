@@ -60,6 +60,8 @@ struct ActionItem: Codable, Hashable, Identifiable, Sendable {
     var dueDate: Date? = nil
     /// Identifiant du rappel créé dans l'app Rappels d'Apple.
     var reminderID: String? = nil
+    /// Tableau des tâches : « en cours » (entre « à faire » et « fait »).
+    var inProgress: Bool = false
 
     init(task: String, owner: String = "", due: String = "", dueDate: Date? = nil) {
         self.task = task
@@ -78,6 +80,7 @@ struct ActionItem: Codable, Hashable, Identifiable, Sendable {
         done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
         dueDate = try c.decodeIfPresent(Date.self, forKey: .dueDate)
         reminderID = try c.decodeIfPresent(String.self, forKey: .reminderID)
+        inProgress = try c.decodeIfPresent(Bool.self, forKey: .inProgress) ?? false
     }
 
     var hasReminder: Bool { !(reminderID ?? "").isEmpty }
@@ -146,7 +149,7 @@ enum NoteCategory: String, CaseIterable, Identifiable, Codable, Sendable {
 
 /// « Transformer en… » : ce que l'on peut générer à partir d'un enregistrement.
 enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
-    case minutes, cleanText, actionList, email, article, socialPost, studyNotes, journalEntry, quotes, faq, custom
+    case minutes, cleanText, actionList, email, teamsMessage, sms, article, socialPost, studyNotes, journalEntry, quotes, faq, custom
 
     var id: String { rawValue }
 
@@ -156,6 +159,8 @@ enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
         case .cleanText: return "Texte propre"
         case .actionList: return "Liste de tâches"
         case .email: return "E-mail"
+        case .teamsMessage: return "Message Teams / Slack"
+        case .sms: return "SMS / WhatsApp"
         case .article: return "Article"
         case .socialPost: return "Post LinkedIn"
         case .studyNotes: return "Fiche de révision"
@@ -172,6 +177,8 @@ enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
         case .cleanText: return "L'idée réécrite, claire et prête à partager"
         case .actionList: return "Tâches classées par priorité"
         case .email: return "Compte rendu prêt à envoyer"
+        case .teamsMessage: return "Suivi court pour le canal de l'équipe"
+        case .sms: return "Trois lignes pour un message rapide"
         case .article: return "Texte structuré avec titres"
         case .socialPost: return "Post court et engageant"
         case .studyNotes: return "Notions, définitions, à retenir"
@@ -188,6 +195,8 @@ enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
         case .cleanText: return "text.alignleft"
         case .actionList: return "checklist"
         case .email: return "envelope.fill"
+        case .teamsMessage: return "bubble.left.and.bubble.right.fill"
+        case .sms: return "message.fill"
         case .article: return "newspaper.fill"
         case .socialPost: return "bubble.left.and.text.bubble.right.fill"
         case .studyNotes: return "graduationcap.fill"
@@ -204,6 +213,8 @@ enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
         case .cleanText: return "purple"
         case .actionList: return "green"
         case .email: return "indigo"
+        case .teamsMessage: return "purple"
+        case .sms: return "green"
         case .article: return "purple"
         case .socialPost: return "teal"
         case .studyNotes: return "orange"
@@ -225,6 +236,10 @@ enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
             return "Dresse la liste des tâches à faire, regroupées par priorité (Urgent, Important, Plus tard), une ligne par tâche commençant par « - [ ] »."
         case .email:
             return "Rédige un e-mail de compte rendu professionnel et court : objet, salutation, résumé, décisions, prochaines étapes, formule de politesse."
+        case .teamsMessage:
+            return "Rédige un message de suivi pour un canal Teams ou Slack : une phrase d'intro, 3 à 5 puces (décisions, qui fait quoi, échéances), une question ou un appel à action. Ton direct, pas de formule de politesse, emojis sobres (2 maximum)."
+        case .sms:
+            return "Rédige un SMS de suivi de 3 lignes maximum (moins de 300 caractères) : l'essentiel décidé, la prochaine étape et sa date. Ton simple et cordial."
         case .article:
             return "Rédige un article clair avec un titre, une introduction, des intertitres et une conclusion, à partir des idées exprimées."
         case .socialPost:
@@ -318,6 +333,12 @@ struct MeetingSnapshot: Sendable {
     var category: NoteCategory = .memo
     var tags: [String] = []
     var highlights: [Double] = []
+    var decisions: [String] = []
+    /// L'accord des participants pour l'enregistrement a été demandé (#28).
+    var consentNoted: Bool = false
+
+    /// Mention ajoutée aux comptes rendus partagés.
+    static let consentLine = "Enregistrement réalisé avec l'accord des participants."
 }
 
 enum JSONCoding {
@@ -380,4 +401,18 @@ enum ResumoError: LocalizedError {
             return "Son des visios non capturé : \(detail)"
         }
     }
+}
+
+/// Chapitre thématique d'une note : titre et moment de l'audio où il commence.
+struct Chapter: Codable, Hashable, Identifiable, Sendable {
+    var id = UUID()
+    var title: String
+    var start: Double
+}
+
+/// Fiche de révision (question / réponse) tirée d'une note.
+struct Flashcard: Codable, Hashable, Identifiable, Sendable {
+    var id = UUID()
+    var question: String
+    var answer: String
 }

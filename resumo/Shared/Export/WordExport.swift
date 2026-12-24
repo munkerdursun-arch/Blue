@@ -32,6 +32,7 @@ enum WordDocument {
         para(m.title, size: 40, bold: true, spaceAfter: 80)
         para("\(date) · \(TimeFormat.duration(m.duration))", size: 20, color: "666666", spaceAfter: 200)
         if !m.attendees.isEmpty { para("Participants : \(m.attendees)", size: 22, spaceAfter: 240) }
+        if m.consentNoted { para(MeetingSnapshot.consentLine, size: 18, spaceAfter: 240) }
         if !m.summary.isEmpty {
             para("Résumé", size: 28, bold: true, color: "4F46E5")
             para(m.summary)

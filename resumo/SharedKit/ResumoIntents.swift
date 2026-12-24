@@ -42,3 +42,14 @@ struct StopMeetingIntent: StopIntentBase {
         return .result()
     }
 }
+
+/// « Marquer ce moment » pendant un enregistrement (bouton Action, Centre de contrôle, Live Activity).
+struct MarkMomentIntent: StopIntentBase {
+    static let title: LocalizedStringResource = "Marquer ce moment"
+    static let description = IntentDescription("Ajoute un repère à l'enregistrement Résumo en cours, retrouvé ensuite dans la note.")
+
+    func perform() async throws -> some IntentResult {
+        PendingAction.set(.markMoment)
+        return .result()
+    }
+}

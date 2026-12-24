@@ -48,6 +48,10 @@ final class RecordingController {
     var participants: [Participant] = []
     /// true si la vidéo de l'écran est enregistrée (Mac, choisi avant de démarrer).
     private(set) var isRecordingScreen = false
+    /// L'accord des participants a été confirmé pendant l'enregistrement (#28).
+    var consentNoted = false
+    private var safetyWriters: [SafetyAudioWriter] = []
+    private var safetyFiles: [(String, URL)] = []
     /// Affiche l'écran de préparation (participants, vidéo de l'écran) avant de démarrer.
     var showSetup = false
     /// Notes écrites et photos prises pendant l'enregistrement.
@@ -72,7 +76,7 @@ final class RecordingController {
     private var files: [(speaker: String, url: URL)] = []
     private var transcribers: [AppleLiveTranscriber] = []
     private var attendees = ""
-    private var calendarEventID = ""
+    private(set) var calendarEventID = ""
     private var workDir: URL?
 
     private init() {}
@@ -150,6 +154,9 @@ final class RecordingController {
         }
         liveTranscription = useApple
 
+        let sessionID = UUID().uuidString
+        safetyWriters = []
+        safetyFiles = []
         for (index, source) in candidates.enumerated() {
             let url = dir.appendingPathComponent("source\(index).m4a")
             if useApple, let locale = self.language.appleLocale {
@@ -166,6 +173,17 @@ final class RecordingController {
                 }
             }
             if index == 0 { source.onLevel = Self.levelForwarder(to: self) }
+            // Copie de secours (PCM brut) : récupérable même après un plantage.
+            let safetyURL = SafetyAudioWriter.directory.appendingPathComponent("\(sessionID)-\(index).pcm")
+            if let safety = SafetyAudioWriter(url: safetyURL) {
+                let previous = source.onBuffer
+                source.onBuffer = { buffer in
+                    previous?(buffer)
+                    safety.append(buffer)
+                }
+                safetyWriters.append(safety)
+                safetyFiles.append((source.speaker, safetyURL))
+            }
             do {
                 try await source.start(fileURL: url)
                 sources.append(source)
@@ -187,6 +205,7 @@ final class RecordingController {
         #endif
         startDate = Date()
         phase = .recording
+        saveRecovery()
         #if os(iOS)
         LiveActivityManager.start(title: title.isEmpty ? "Réunion" : title, startDate: startDate ?? Date())
         #endif
@@ -205,8 +224,7 @@ final class RecordingController {
                 try? await Task.sleep(for: .seconds(30))
                 guard let self, self.phase == .recording else { return }
                 tick += 1
-                RecoveryStore.save(title: self.title, start: self.startDate ?? Date(), language: self.language,
-                                   segments: self.liveSegments, notes: self.timedNotes)
+                self.saveRecovery()
                 if AppSettings.liveSummary, tick % 6 == 0 { await self.refreshLiveSummary() }
                 #if os(iOS)
                 if BatteryGuard.isCritical {
@@ -217,6 +235,20 @@ final class RecordingController {
                 #endif
             }
         }
+    }
+
+    private func saveRecovery() {
+        RecoveryStore.save(title: title, start: startDate ?? Date(), language: language,
+                           segments: liveSegments, notes: timedNotes,
+                           audio: safetyFiles.map { (speaker: $0.0, path: $0.1.path) })
+    }
+
+    /// Ferme et supprime les copies de secours (fin normale de l'enregistrement).
+    private func discardSafetyAudio() {
+        safetyWriters.forEach { $0.close() }
+        for file in safetyFiles { try? FileManager.default.removeItem(at: file.1) }
+        safetyWriters = []
+        safetyFiles = []
     }
 
     /// Résumé de tout ce qui a été dit jusqu'ici (si au moins ~400 nouveaux caractères).
@@ -328,10 +360,12 @@ final class RecordingController {
         if meeting.title.isEmpty { meeting.title = Self.defaultTitle(for: meeting.createdAt) }
         meeting.duration = duration
         meeting.highlights = highlights
+        meeting.consentNoted = consentNoted
         meeting.timedNotes = timedNotes
         meeting.photos = photos
         watchdog?.cancel()
         RecoveryStore.clear()
+        discardSafetyAudio()
         if let category {
             meeting.category = category
             meeting.autoCategory = false
@@ -395,6 +429,7 @@ final class RecordingController {
         LiveActivityManager.end()
         #endif
         RecoveryStore.clear()
+        discardSafetyAudio()
         cleanUp()
         phase = .idle
     }
@@ -414,6 +449,7 @@ final class RecordingController {
         pausedTotal = 0
         category = nil
         isRecordingScreen = false
+        consentNoted = false
     }
 
     static func defaultTitle(for date: Date) -> String {
@@ -466,7 +502,16 @@ enum MeetingProcessor {
                     } else {
                         progress(files.count > 1 ? "Transcription \(index + 1)/\(files.count)…" : "Transcription…")
                     }
-                    let result = try await FileTranscriber.transcribe(url: file.url, language: AppSettings.multilingual ? .auto : meeting.language, speaker: file.speaker)
+                    // Réduction du bruit : copie nettoyée, utilisée seulement pour la transcription.
+                    var source = file.url
+                    if AppSettings.noiseReduction {
+                        let original = file.url
+                        if let cleaned = await Task.detached(priority: .userInitiated, operation: { AudioCleaner.clean(original) }).value {
+                            source = cleaned
+                        }
+                    }
+                    defer { if source != file.url { try? FileManager.default.removeItem(at: source) } }
+                    let result = try await FileTranscriber.transcribe(url: source, language: AppSettings.multilingual ? .auto : meeting.language, speaker: file.speaker)
                     all += result.segments
                     engine = result.engine
                 }
@@ -604,6 +649,8 @@ enum MeetingProcessor {
         await ProjectIndex.detect(for: meeting, known: ProjectIndex.all(in: all).map(\.name))
         try? context.save()
 
+        await enrich(meeting, context: context)
+
         // Siri IA : la note (titre, résumé, tâches) devient trouvable par Siri.
         await SiriBridge.reindex()
         // Grand widget « Tâches ».
@@ -629,6 +676,23 @@ enum MeetingProcessor {
     /// locale ne sont pas retouchées.
     private static var improving = false
     /// - everything: toutes les notes (traitement de nuit), pas seulement celles des 14 derniers jours.
+    /// Après le résumé : décisions, chapitres, termes nouveaux, verrouillage automatique,
+    /// recherche Spotlight, export automatique (Mac) et notification « note prête ».
+    static func enrich(_ meeting: Meeting, context: ModelContext) async {
+        if let decisions = try? await Extraction.decisions(for: meeting) { meeting.decisions = decisions }
+        if let chapters = try? await Extraction.chapters(for: meeting), !chapters.isEmpty { meeting.chapters = chapters }
+        if meeting.category == .lecture, meeting.flashcards.isEmpty,
+           let cards = try? await Extraction.flashcards(for: meeting) { meeting.flashcards = cards }
+        TermSuggester.record(from: meeting)
+        if AppSettings.autoLockCategories.contains(meeting.categoryRaw) { meeting.isLocked = true }
+        try? context.save()
+        SpotlightIndex.index(meeting)
+        #if os(macOS)
+        AutoExport.write(meeting)
+        #endif
+        NoteReadyNotifier.notify(meeting)
+    }
+
     static func improveWithLocalAI(context: ModelContext, everything: Bool = false) async {
         guard !improving, AppSettings.autoSummarize, await LocalLLM.refresh() else { return }
         improving = true

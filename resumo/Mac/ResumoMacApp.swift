@@ -1,4 +1,5 @@
 import AppKit
+import CoreSpotlight
 import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
@@ -18,6 +19,10 @@ struct ResumoMacApp: App {
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                 Button("Arrêter l'enregistrement") { Task { await RecordingController.shared.stop() } }
                     .keyboardShortcut(".", modifiers: [.command])
+                Button("Marquer ce moment") { RecordingController.shared.addHighlight() }
+                    .keyboardShortcut("m", modifiers: [.command, .shift])
+                Divider()
+                Button("Ouvrir la version web") { LocalWebServer.shared.open() }
             }
         }
 
@@ -82,6 +87,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
         case .weekReview:
             NSApp.activate()
             AppRouter.shared.showWeekReview = true
+        case .markMoment: RecordingController.shared.addHighlight()
         case nil: break
         }
     }
@@ -93,7 +99,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
 
 /// Entrées de la barre latérale.
 enum MacSection: Hashable {
-    case library, route(LibraryRoute), tasks, assistant, stats, people, projects, trash
+    case library, route(LibraryRoute), tasks, assistant, stats, people, projects, trash, decisions, archives
 }
 
 struct MacRootView: View {
@@ -164,12 +170,26 @@ struct MacRootView: View {
             Maintenance.run(context: context)
             NightWorker.shared.start(context: context)
             FolderWatcher.shared.start(context: context)
+            CloudSettingsSync.start()
+            SyncMonitor.shared.start()
+            ScheduledRecordings.startMonitoring()
+            SpotlightIndex.reindexAll(context: context)
             await SiriBridge.reindex()
             await LocalLLM.refresh()
             await MeetingProcessor.improveWithLocalAI(context: context)
         }
         .onChange(of: meetings.count) { _, _ in
             Task { await MeetingProcessor.improveWithLocalAI(context: context) }
+        }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            if let id = SpotlightIndex.noteID(from: activity) { router.openNoteID = id }
+        }
+        .onChange(of: router.openNoteID) { _, id in
+            guard let id, let note = meetings.first(where: { $0.id == id }) else { return }
+            router.openNoteID = nil
+            section = .library
+            path = NavigationPath()
+            DispatchQueue.main.async { path.append(note) }
         }
         .onChange(of: recorder.isRecording) { _, recording in
             if recording { FloatingRecorder.shared.show() } else { FloatingRecorder.shared.hide() }
@@ -205,12 +225,13 @@ struct MacRootView: View {
     private var sidebar: some View {
         List(selection: $section) {
             Section {
-                row("Bibliothèque", "books.vertical.fill", .indigo, count: meetings.count).tag(MacSection.library)
+                row("Bibliothèque", "books.vertical.fill", .indigo, count: meetings.filter { !$0.isArchived }.count).tag(MacSection.library)
                 row("Tâches", "checklist", .green, count: meetings.reduce(0) { $0 + $1.openTaskCount }).tag(MacSection.tasks)
                 row("Assistant", "sparkles", .purple).tag(MacSection.assistant)
                 row("Statistiques", "chart.bar.fill", .orange).tag(MacSection.stats)
                 row("Personnes", "person.2.fill", .pink, count: PeopleIndex.names(in: meetings).count).tag(MacSection.people)
                 row("Projets", "square.stack.3d.up.fill", .teal, count: ProjectIndex.all(in: meetings).count).tag(MacSection.projects)
+                row("Décisions", "checkmark.seal.fill", .green, count: meetings.reduce(0) { $0 + $1.decisions.count }).tag(MacSection.decisions)
             }
             Section("Collections") {
                 ForEach([SmartCollection.favorites, .withOpenTasks, .unfiled] + NoteCategory.allCases.map { SmartCollection.category($0) }) { collection in
@@ -238,6 +259,7 @@ struct MacRootView: View {
                 Text("Dossiers")
             }
             Section {
+                row("Archives", "archivebox", .brown, count: meetings.filter(\.isArchived).count).tag(MacSection.archives)
                 row("Corbeille", "trash", .secondary).tag(MacSection.trash)
             }
             let tags = TagStats.top(meetings, limit: 15)
@@ -272,6 +294,8 @@ struct MacRootView: View {
         case .people: PeopleView()
         case .projects: ProjectsView()
         case .trash: TrashView()
+        case .decisions: DecisionsView()
+        case .archives: ArchivesView()
         }
     }
 

@@ -43,6 +43,10 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             await MainActor.run { PendingAction.set(.weekReview) }
             return
         }
+        if kind == "note", let id = (info["noteID"] as? String).flatMap(UUID.init(uuidString:)) {
+            await MainActor.run { AppRouter.shared.openNoteID = id }
+            return
+        }
         // Rappel 15 min avant : seul le bouton « Enregistrer » lance l'enregistrement
         // (toucher la notification ouvre simplement l'appli).
         if kind == "calendar", response.actionIdentifier != Self.recordAction { return }

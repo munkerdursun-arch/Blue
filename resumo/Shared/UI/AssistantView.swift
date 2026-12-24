@@ -33,7 +33,21 @@ enum AssistantEngine {
     }
 
     /// Les 5 notes les plus pertinentes et le texte de contexte (≈ 5 000 caractères).
-    static func context(for question: String, in notes: [Meeting]) -> (notes: [Meeting], text: String) {
+    static func context(for question: String, in allNotes: [Meeting]) -> (notes: [Meeting], text: String) {
+        // « ce mois-ci », « la semaine dernière »… : seulement les notes de la période (#8).
+        var notes = allNotes
+        if let period = PeriodQuery.interval(in: question) {
+            let inPeriod = notes.filter { period.contains($0.createdAt) }
+            if !inPeriod.isEmpty { notes = inPeriod }
+        }
+        // « Qu'a dit Mélissa… » : seulement les notes où cette personne parle, et ses propos.
+        let person = PeopleIndex.names(in: notes).first { name in
+            name.count >= 3 && question.range(of: name, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
+        if let person {
+            let withPerson = notes.filter { $0.speakers.contains(person) || $0.attendeeNames.contains(person) }
+            if !withPerson.isEmpty { notes = withPerson }
+        }
         let words = keywords(question)
         let ranked: [Meeting]
         if words.isEmpty {
@@ -59,6 +73,10 @@ enum AssistantEngine {
             if !note.summary.isEmpty { block += "Résumé : \(note.summary)\n" }
             let tasks = note.actionItems.filter { !$0.done }.map(\.task)
             if !tasks.isEmpty { block += "Tâches : \(tasks.joined(separator: " ; "))\n" }
+            if let person {
+                let said = note.segments.filter { $0.speaker == person }.map(\.text).joined(separator: " ")
+                if !said.isEmpty { block += "Propos de \(person) : \(excerpt(of: said, words: words, length: perNote / 2))\n" }
+            }
             let remaining = perNote - block.count
             if remaining > 200 { block += "Extrait : \(excerpt(of: note.transcriptText, words: words, length: remaining))" }
             return String(block.prefix(perNote))

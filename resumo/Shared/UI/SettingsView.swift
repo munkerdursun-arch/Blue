@@ -51,6 +51,18 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.multilingual) private var multilingual = false
     @AppStorage(SettingsKey.liveSummary) private var liveSummary = true
     @State private var showVoices = false
+    @State private var showSetup = false
+    @State private var showSync = false
+    @State private var showArchives = false
+    @AppStorage(SettingsKey.redactSharing) private var redactSharing = true
+    @AppStorage(SettingsKey.consentReminder) private var consentReminder = true
+    @AppStorage(SettingsKey.noiseReduction) private var noiseReduction = true
+    @AppStorage(SettingsKey.noteReadyNotification) private var noteReadyNotification = true
+    @AppStorage(SettingsKey.liveSubtitles) private var liveSubtitles = false
+    @AppStorage(SettingsKey.subtitleLanguage) private var subtitleLanguage = MeetingLanguage.english.rawValue
+    @AppStorage(SettingsKey.iCloudSettingsSync) private var iCloudSettingsSync = true
+    @AppStorage(SettingsKey.autoExportFolder) private var autoExportFolder = ""
+    @State private var autoLock = AppSettings.autoLockCategories
     @State private var showStorage = false
     @State private var showDiagnostics = false
 
@@ -61,6 +73,10 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                Button { showSetup = true } label: { Label("Assistant de configuration", systemImage: "checklist.checked") }
+                Button { showSync = true } label: { Label("État de la synchronisation iCloud", systemImage: "icloud") }
+            }
             #if os(macOS)
             Section("Intelligence artificielle") {
                 Picker("Moteur des résumés", selection: $aiEngine) {
@@ -202,10 +218,20 @@ struct SettingsView: View {
                 Button("Voix mémorisées (\(VoiceprintStore.all().count))") { showVoices = true }
                 Toggle("Réunions en plusieurs langues (français, turc, anglais)", isOn: $multilingual)
                 Toggle("Résumé en direct pendant l'enregistrement", isOn: $liveSummary)
+                Toggle("Réduire le bruit avant la transcription", isOn: $noiseReduction)
+                Toggle("Sous-titres traduits pendant l'enregistrement", isOn: $liveSubtitles)
+                if liveSubtitles {
+                    Picker("Traduire en", selection: $subtitleLanguage) {
+                        ForEach(MeetingLanguage.allCases.filter { $0 != .auto }) { Text("\($0.flag) \($0.label)").tag($0.rawValue) }
+                    }
+                }
+                Toggle("Partager voix et vocabulaire entre mes appareils (iCloud)", isOn: $iCloudSettingsSync)
+                    .onChange(of: iCloudSettingsSync) { _, on in if on { CloudSettingsSync.start() } }
+                SuggestedTermsView()
             } header: {
                 Text("Reconnaissance")
             } footer: {
-                Text("Un terme par ligne : noms de produits, de clients, sigles. Ils sont mieux reconnus et bien orthographiés dans les résumés. Les voix sont apprises quand tu renommes un intervenant ; elles restent sur cet appareil.")
+                Text("Un terme par ligne : noms de produits, de clients, sigles. Ils sont mieux reconnus et bien orthographiés dans les résumés. Les voix sont apprises quand tu renommes un intervenant. La réduction du bruit travaille sur une copie : l'audio d'origine n'est jamais modifié. Les sous-titres sont traduits sur l'appareil (langues à télécharger la 1re fois).")
             }
 
             Section {
@@ -215,7 +241,17 @@ struct SettingsView: View {
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     #endif
+                Toggle("Notification « note prête » avec le début du résumé", isOn: $noteReadyNotification)
                 #if os(macOS)
+                HStack {
+                    Text("Export Markdown automatique")
+                    Spacer()
+                    Text(autoExportFolder.isEmpty ? "Désactivé" : URL(fileURLWithPath: autoExportFolder).lastPathComponent)
+                        .foregroundStyle(.secondary).lineLimit(1)
+                    Button("Choisir…") { AutoExport.chooseFolder() }
+                    if !autoExportFolder.isEmpty { Button("Retirer") { autoExportFolder = "" } }
+                }
+                Button { LocalWebServer.shared.open() } label: { Label("Ouvrir la version web (sur ce Mac)", systemImage: "safari") }
                 Toggle("Petite fenêtre flottante pendant les visios", isOn: $floatingWindow)
                 Toggle("Traitement de nuit (22 h – 7 h, sur secteur)", isOn: $nightProcessing)
                 Toggle("Importer les Mémos vocaux automatiquement", isOn: $watchVoiceMemos)
@@ -240,6 +276,17 @@ struct SettingsView: View {
 
             Section {
                 Toggle("Verrouiller Résumo avec Face ID", isOn: $appLock)
+                DisclosureGroup("Verrouiller automatiquement certaines catégories") {
+                    ForEach(NoteCategory.allCases) { category in
+                        Toggle(isOn: Binding(get: { autoLock.contains(category.rawValue) }, set: { on in
+                            if on { autoLock.insert(category.rawValue) } else { autoLock.remove(category.rawValue) }
+                            AppSettings.autoLockCategories = autoLock
+                        })) { Label(category.pluralLabel, systemImage: category.symbol) }
+                    }
+                }
+                Toggle("Masquer les données sensibles au partage", isOn: $redactSharing)
+                Toggle("Rappeler de demander l'accord avant d'enregistrer", isOn: $consentReminder)
+                Button("Archives") { showArchives = true }
                 Button("Stockage, sauvegarde et corbeille") { showStorage = true }
                 Button("Diagnostic") { showDiagnostics = true }
                 Label("Audio, transcriptions et résumés restent sur tes appareils et dans ton iCloud privé. Aucun serveur tiers.", systemImage: "lock.shield")
@@ -247,13 +294,16 @@ struct SettingsView: View {
             } header: {
                 Text("Confidentialité et fiabilité")
             } footer: {
-                Text("Siri demande toujours que l'appareil soit déverrouillé avant de lire tes notes, et ne lit jamais une note verrouillée.")
+                Text("Siri demande toujours que l'appareil soit déverrouillé avant de lire tes notes, et ne lit jamais une note verrouillée. Le masquage remplace téléphones, IBAN, cartes, e-mails et adresses dans les exports et partages ; la note elle-même n'est pas modifiée.")
             }
         }
         .formStyle(.grouped)
         .sheet(isPresented: $showVoices) { sheetStack("OK") { VoicesView() } }
         .sheet(isPresented: $showStorage) { sheetStack("OK") { StorageView() } }
         .sheet(isPresented: $showDiagnostics) { sheetStack("OK") { DiagnosticsView() } }
+        .sheet(isPresented: $showSetup) { sheetStack("OK") { SetupAssistantView() } }
+        .sheet(isPresented: $showSync) { sheetStack("OK") { SyncStatusView() } }
+        .sheet(isPresented: $showArchives) { sheetStack("OK") { ArchivesView() } }
         .sheet(isPresented: $showTemplates) {
             NavigationStack {
                 TemplatesView()

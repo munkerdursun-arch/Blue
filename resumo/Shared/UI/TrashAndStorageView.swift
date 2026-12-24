@@ -58,6 +58,7 @@ struct TrashView: View {
 /// Stockage : place prise par l'audio, suppression de l'audio ancien, sauvegarde complète.
 struct StorageView: View {
     @Environment(\.modelContext) private var context
+    @State private var backupPassword = ""
     @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse)
     private var notes: [Meeting]
     @AppStorage(SettingsKey.audioRetentionMonths) private var retention = 0
@@ -92,11 +93,18 @@ struct StorageView: View {
                 ShareLink(item: BackupExport(meetings: notes), preview: SharePreview("Sauvegarde Résumo")) {
                     Label("Exporter une sauvegarde complète (JSON)", systemImage: "externaldrive")
                 }
+                SecureField("Mot de passe (8 caractères min.)", text: $backupPassword)
+                if backupPassword.count >= 8 {
+                    ShareLink(item: EncryptedBackupExport(json: BackupExport(meetings: notes).jsonData, password: backupPassword),
+                              preview: SharePreview("Sauvegarde Résumo chiffrée")) {
+                        Label("Exporter une sauvegarde chiffrée", systemImage: "lock.doc")
+                    }
+                }
                 NavigationLink { TrashView() } label: { Label("Corbeille", systemImage: "trash") }
             } header: {
                 Text("Sauvegarde")
             } footer: {
-                Text("La sauvegarde contient le texte de toutes tes notes (sans l'audio). Range-la dans Fichiers ou sur un disque.")
+                Text("La sauvegarde contient le texte de toutes tes notes (sans l'audio). La version chiffrée (AES-256) ne s'ouvre qu'avec ton mot de passe : note-le, il n'est enregistré nulle part et ne peut pas être retrouvé.")
             }
             if let message { Section { Text(message).foregroundStyle(.secondary) } }
         }

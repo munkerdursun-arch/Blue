@@ -16,6 +16,14 @@ enum Maintenance {
         for note in all {
             if let deleted = note.deletedAt, deleted < trashLimit { context.delete(note) }
         }
+        // Archivage automatique (#25) : rien n'est supprimé, la note quitte seulement la bibliothèque.
+        let archiveMonths = AppSettings.autoArchiveMonths
+        if archiveMonths > 0, let limit = Calendar.current.date(byAdding: .month, value: -archiveMonths, to: Date()) {
+            for note in all where note.createdAt < limit && !note.isFavorite && !note.isArchived && note.deletedAt == nil
+                && note.openTaskCount == 0 {
+                note.isArchived = true
+            }
+        }
         let months = AppSettings.audioRetentionMonths
         if months > 0, let limit = Calendar.current.date(byAdding: .month, value: -months, to: Date()) {
             for note in all where note.createdAt < limit && !note.isFavorite && (note.micAudio != nil || note.systemAudio != nil) {
@@ -81,13 +89,16 @@ struct BackupExport: Transferable {
         }
     }
 
+    /// Contenu JSON de la sauvegarde.
+    var jsonData: Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return (try? encoder.encode(notes)) ?? Data()
+    }
+
     static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .json) { backup in
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            encoder.dateEncodingStrategy = .iso8601
-            return try encoder.encode(backup.notes)
-        }
+        DataRepresentation(exportedContentType: .json) { backup in backup.jsonData }
         .suggestedFileName { _ in "Résumo-sauvegarde-\(Date().formatted(.iso8601.year().month().day())).json" }
     }
 }
