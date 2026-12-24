@@ -1,6 +1,7 @@
 import AVFoundation
 import CloudKit
 import EventKit
+import FoundationModels
 import LocalAuthentication
 import Speech
 import SwiftUI
@@ -20,6 +21,7 @@ struct SetupAssistantView: View {
 
     @State private var steps: [Step] = []
     @State private var running = false
+    @State private var aiHelp: String?
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -44,7 +46,7 @@ struct SetupAssistantView: View {
                         }
                         Spacer()
                         if step.state == .missing {
-                            Button("Régler") { Task { await fix(step.id) } }
+                            Button(step.id == "ai" ? "Comment faire" : "Régler") { Task { await fix(step.id) } }
                                 .buttonStyle(.borderedProminent).tint(Theme.accent).controlSize(.small)
                         }
                     }
@@ -58,6 +60,14 @@ struct SetupAssistantView: View {
         }
         .navigationTitle("Assistant de configuration")
         .task { await checkAll() }
+        .alert("IA pour les résumés", isPresented: Binding(get: { aiHelp != nil }, set: { if !$0 { aiHelp = nil } })) {
+            #if os(macOS)
+            Button("Télécharger Ollama") { openURL(URL(string: "https://ollama.com/download")!) }
+            #endif
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(aiHelp ?? "")
+        }
     }
 
     @ViewBuilder private func icon(_ state: Step.Status) -> some View {
@@ -154,14 +164,39 @@ struct SetupAssistantView: View {
         case "icloud", "faceid":
             openSettings()
         case "ai":
-            #if os(macOS)
-            openURL(URL(string: "https://ollama.com/download")!)
-            #else
-            openSettings()
-            #endif
+            // Apple ne permet pas d'ouvrir la page Apple Intelligence des Réglages depuis une app :
+            // on explique la marche à suivre selon la raison exacte.
+            aiHelp = Self.aiInstructions()
+            return
         default: break
         }
         await checkAll()
+    }
+
+    static func aiInstructions() -> String {
+        #if os(macOS)
+        let settings = "Menu  › Réglages Système › Apple Intelligence et Siri"
+        let other = "\n\nAutre possibilité sur Mac : installer Ollama, puis dans le Terminal : ollama pull gemma4:12b"
+        #else
+        let settings = "Réglages › Apple Intelligence et Siri"
+        let other = ""
+        #endif
+        switch SystemLanguageModel.default.availability {
+        case .available:
+            return "Apple Intelligence est prêt : rien à faire."
+        case .unavailable(.appleIntelligenceNotEnabled):
+            return "1. Ouvre \(settings).\n2. Active Apple Intelligence.\n3. Laisse l'appareil en Wi-Fi et en charge : le modèle se télécharge (plusieurs Go, parfois plus d'une heure).\n4. Reviens ici et touche « Tout revérifier »." + other
+        case .unavailable(.modelNotReady):
+            return "Apple Intelligence est activé mais son modèle se télécharge encore.\nLaisse l'appareil en Wi-Fi et en charge, avec assez d'espace libre, puis touche « Tout revérifier » plus tard." + other
+        case .unavailable(.deviceNotEligible):
+            #if os(macOS)
+            return "Ce Mac ne gère pas Apple Intelligence. Installe Ollama pour avoir les résumés sur ce Mac." + other
+            #else
+            return "Cet iPhone ne gère pas Apple Intelligence (il faut un iPhone 15 Pro ou plus récent). La transcription fonctionne ; si Résumo est ouvert sur un Mac (même compte iCloud) avec Ollama, il y fera les résumés des notes des 14 derniers jours."
+            #endif
+        default:
+            return "Vérifie que \(settings) est activé, que la langue de l'appareil et de Siri est prise en charge, puis réessaie." + other
+        }
     }
 
     private func openSettings(privacy: String = "") {
