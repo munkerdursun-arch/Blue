@@ -6,6 +6,7 @@ import CryptoKit
 import CommonCrypto
 import Foundation
 import Observation
+import Security
 import SwiftData
 import UniformTypeIdentifiers
 import UserNotifications
@@ -128,6 +129,21 @@ enum CloudSettingsSync {
 
 // MARK: - État de la synchronisation iCloud (#3)
 
+/// CloudKit n'est utilisable que si l'app est signée avec l'autorisation iCloud
+/// (sinon CKContainer arrête l'app : cas des tests automatiques, build non signé).
+enum CloudEntitlement {
+    static let available: Bool = {
+        #if os(macOS)
+        guard let task = SecTaskCreateFromSelf(nil),
+              let value = SecTaskCopyValueForEntitlement(task, "com.apple.developer.icloud-services" as CFString, nil)
+        else { return false }
+        return (value as? [String])?.contains("CloudKit") ?? false
+        #else
+        return true
+        #endif
+    }()
+}
+
 @MainActor
 @Observable
 final class SyncMonitor {
@@ -171,6 +187,11 @@ final class SyncMonitor {
     }
 
     func refreshAccount() async {
+        guard CloudEntitlement.available else {
+            account = "iCloud non disponible (app non signée)"
+            accountOK = false
+            return
+        }
         let container = CKContainer(identifier: "iCloud.com.munker.resumo")
         do {
             switch try await container.accountStatus() {

@@ -109,12 +109,14 @@ struct SetupAssistantView: View {
         set("calendar", EKEventStore.authorizationStatus(for: .event) == .fullAccess ? .ok : .missing)
         set("reminders", EKEventStore.authorizationStatus(for: .reminder) == .fullAccess ? .ok : .missing)
 
-        do {
+        if !CloudEntitlement.available {
+            set("icloud", .missing, "Cette version de l'app n'est pas signée pour iCloud.")
+        } else { do {
             let status = try await CKContainer(identifier: "iCloud.com.munker.resumo").accountStatus()
             set("icloud", status == .available ? .ok : .missing, status == .available ? "" : "Connecte-toi à iCloud dans les Réglages.")
         } catch {
             set("icloud", .missing, error.localizedDescription)
-        }
+        } }
 
         #if os(macOS)
         _ = await LocalLLM.refresh()
