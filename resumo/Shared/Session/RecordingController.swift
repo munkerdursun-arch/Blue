@@ -670,12 +670,6 @@ enum MeetingProcessor {
         if changed { meeting.actionItems = items }
     }
 
-    #if os(macOS)
-    /// Sur le Mac : refait avec l'IA locale le résumé (et les noms) des notes récentes faites
-    /// sur l'iPhone avec Apple Intelligence, une à la fois. Les notes déjà traitées par l'IA
-    /// locale ne sont pas retouchées.
-    private static var improving = false
-    /// - everything: toutes les notes (traitement de nuit), pas seulement celles des 14 derniers jours.
     /// Après le résumé : décisions, chapitres, termes nouveaux, verrouillage automatique,
     /// recherche Spotlight, export automatique (Mac) et notification « note prête ».
     static func enrich(_ meeting: Meeting, context: ModelContext) async {
@@ -693,6 +687,12 @@ enum MeetingProcessor {
         NoteReadyNotifier.notify(meeting)
     }
 
+    #if os(macOS)
+    /// Sur le Mac : refait avec l'IA locale le résumé (et les noms) des notes récentes faites
+    /// sur l'iPhone avec Apple Intelligence, une à la fois. Les notes déjà traitées par l'IA
+    /// locale ne sont pas retouchées.
+    private static var improving = false
+    /// - everything: toutes les notes (traitement de nuit), pas seulement celles des 14 derniers jours.
     static func improveWithLocalAI(context: ModelContext, everything: Bool = false) async {
         guard !improving, AppSettings.autoSummarize, await LocalLLM.refresh() else { return }
         improving = true

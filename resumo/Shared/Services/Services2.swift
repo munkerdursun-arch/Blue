@@ -59,7 +59,11 @@ enum NoteReadyNotifier {
     /// Après le traitement : notification avec le début du résumé (si l'app n'est pas devant les yeux).
     @MainActor
     static func notify(_ m: Meeting) {
-        guard AppSettings.noteReadyNotification, !m.summary.isEmpty else { return }
+        // Seulement pour une note toute récente faite sur cet appareil (pas lors d'un retraitement
+        // de nuit ou d'une amélioration par l'IA locale d'une ancienne note).
+        guard AppSettings.noteReadyNotification, !m.summary.isEmpty,
+              m.sourceDevice == Meeting.currentDevice,
+              Date().timeIntervalSince(m.createdAt) < 3 * 3600 + m.duration else { return }
         let content = UNMutableNotificationContent()
         content.title = "Note prête : \(m.title)"
         content.body = m.isLocked ? "Note verrouillée : ouvre Résumo pour la lire." : String(m.summary.prefix(180))
