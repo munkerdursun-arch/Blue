@@ -13,9 +13,9 @@ struct SetupAssistantView: View {
         let id: String
         let title: String
         let why: String
-        var state: State = .checking
+        var state: Status = .checking
         var detail: String = ""
-        enum State { case checking, ok, missing, optional }
+        enum Status { case checking, ok, missing, optional }
     }
 
     @State private var steps: [Step] = []
@@ -34,7 +34,7 @@ struct SetupAssistantView: View {
                 .padding(.vertical, 4)
             }
             Section {
-                ForEach(steps) { step in
+                ForEach(steps, id: \.id) { step in
                     HStack(alignment: .top, spacing: 12) {
                         icon(step.state).font(.title3).frame(width: 26)
                         VStack(alignment: .leading, spacing: 3) {
@@ -60,7 +60,7 @@ struct SetupAssistantView: View {
         .task { await checkAll() }
     }
 
-    @ViewBuilder private func icon(_ state: Step.State) -> some View {
+    @ViewBuilder private func icon(_ state: Step.Status) -> some View {
         switch state {
         case .checking: ProgressView().controlSize(.small)
         case .ok: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
@@ -86,7 +86,7 @@ struct SetupAssistantView: View {
         ]
         steps = list
 
-        func set(_ id: String, _ state: Step.State, _ detail: String = "") {
+        func set(_ id: String, _ state: Step.Status, _ detail: String = "") {
             if let i = list.firstIndex(where: { $0.id == id }) { list[i].state = state; list[i].detail = detail }
             steps = list
         }
