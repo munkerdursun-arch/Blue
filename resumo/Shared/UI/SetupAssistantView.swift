@@ -40,7 +40,7 @@ struct SetupAssistantView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(step.title).font(.body.weight(.medium))
                             Text(step.why).font(.caption).foregroundStyle(.secondary)
-                            if !step.detail.isEmpty { Text(step.detail).font(.caption).foregroundStyle(step.state == .ok ? .secondary : .orange) }
+                            if !step.detail.isEmpty { Text(step.detail).font(.caption).foregroundStyle(step.state == .ok ? Color.secondary : Color.orange) }
                         }
                         Spacer()
                         if step.state == .missing {
