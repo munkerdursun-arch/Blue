@@ -41,7 +41,10 @@ enum AssistantEngine {
             if !inPeriod.isEmpty { notes = inPeriod }
         }
         // « Qu'a dit Mélissa… » : seulement les notes où cette personne parle, et ses propos.
-        let person = PeopleIndex.names(in: notes).first { name in
+        let people = Set(notes.flatMap { $0.speakers + $0.attendeeNames })
+            .filter { !$0.hasPrefix("Intervenant") && $0 != "Moi" }
+            .sorted { $0.count > $1.count }
+        let person = people.first { name in
             name.count >= 3 && question.range(of: name, options: [.caseInsensitive, .diacriticInsensitive]) != nil
         }
         if let person {
