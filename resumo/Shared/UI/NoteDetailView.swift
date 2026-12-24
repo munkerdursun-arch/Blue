@@ -314,6 +314,10 @@ struct NoteDetailView: View {
                 Label("Pas encore de résumé", systemImage: "sparkles").font(.headline)
                 if let reason = Summarizer.unavailableReason {
                     Text(reason).foregroundStyle(.secondary)
+                    #if os(iOS)
+                    Text("Le résumé sera fait automatiquement dès que Résumo sera ouvert sur ton Mac (même compte iCloud), dans les 14 jours.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    #endif
                 } else {
                     Button { Task { await runSummary() } } label: { Label("Générer le résumé", systemImage: "sparkles") }
                         .buttonStyle(.borderedProminent).tint(Theme.accent)

@@ -694,14 +694,20 @@ enum MeetingProcessor {
     private static var improving = false
     /// - everything: toutes les notes (traitement de nuit), pas seulement celles des 14 derniers jours.
     static func improveWithLocalAI(context: ModelContext, everything: Bool = false) async {
-        guard !improving, AppSettings.autoSummarize, await LocalLLM.refresh() else { return }
+        guard !improving, AppSettings.autoSummarize else { return }
+        let localReady = await LocalLLM.refresh()
+        // Sans IA locale, le Mac peut quand même résumer avec Apple Intelligence les notes
+        // arrivées sans résumé d'un iPhone qui n'a pas Apple Intelligence (ex. iPhone 15).
+        guard localReady || Summarizer.unavailableReason == nil else { return }
         improving = true
         defer { improving = false }
         let recent = everything ? Date.distantPast : Date().addingTimeInterval(-14 * 24 * 3600)
         let all = (try? context.fetch(FetchDescriptor<Meeting>())) ?? []
         let todo = all.filter {
-            $0.sourceDevice != "Mac" && $0.status == .ready && !$0.segments.isEmpty && $0.deletedAt == nil
-                && !$0.aiEngine.hasPrefix("local") && $0.createdAt > recent && !active.contains($0.id)
+            guard $0.sourceDevice != "Mac", $0.status == .ready, !$0.segments.isEmpty, $0.deletedAt == nil,
+                  $0.createdAt > recent, !active.contains($0.id) else { return false }
+            if localReady { return !$0.aiEngine.hasPrefix("local") }
+            return $0.summary.isEmpty && !$0.aiEngine.hasSuffix("-failed")
         }.sorted { $0.createdAt > $1.createdAt }
         for meeting in todo {
             guard !RecordingController.shared.isBusy else { return }
@@ -712,7 +718,7 @@ enum MeetingProcessor {
                 meeting.errorMessage = ""
             } catch {
                 print("Résumo : amélioration locale impossible : \(error)")
-                meeting.aiEngine = "local-failed"
+                meeting.aiEngine = localReady ? "local-failed" : "apple-failed"
             }
             try? context.save()
             active.remove(meeting.id)
