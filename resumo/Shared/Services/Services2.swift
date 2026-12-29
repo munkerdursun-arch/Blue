@@ -260,17 +260,3 @@ enum BackupCrypto {
     }
 }
 
-/// Fichier de sauvegarde chiffrée, créé au moment du partage.
-struct EncryptedBackupExport: Transferable {
-    let json: Data
-    let password: String
-
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .data) { item in
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("Résumo-sauvegarde-\(Date().formatted(.iso8601.year().month().day())).resumo")
-            try BackupCrypto.encrypt(item.json, password: item.password).write(to: url, options: .atomic)
-            return SentTransferredFile(url)
-        }
-    }
-}

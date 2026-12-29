@@ -57,9 +57,11 @@ enum Maintenance {
     }
 }
 
-/// Sauvegarde complète : toutes les notes (texte, résumés, tâches, participants) en JSON,
-/// sans l'audio (trop lourd). Lisible par n'importe quel outil, et réimportable plus tard.
-struct BackupExport: Transferable {
+/// Sauvegarde complète, réimportable : toutes les notes (et leurs dossiers), en JSON.
+/// Les champs lisibles (titre, résumé, tâches, transcription) restent en clair pour
+/// n'importe quel outil ; `full` garde la note à l'identique pour la restauration,
+/// audio et photos compris si on le demande.
+struct BackupExport {
     struct Note: Codable {
         var id: UUID
         var title: String
@@ -75,18 +77,68 @@ struct BackupExport: Transferable {
         var tasks: [ActionItem]
         var transcript: [TranscriptSegment]
         var formats: [String: String]
+        /// Absent des sauvegardes faites avant la restauration (format 1).
+        var full: Full?
     }
 
-    let notes: [Note]
+    /// Tous les champs enregistrés d'une note (sauf le chemin local d'un enregistrement d'écran).
+    struct Full: Codable {
+        var autoTitle = true, attendees = "", calendarEventID = "", sourceDevice = "", engine = ""
+        var statusRaw = "", errorMessage = "", transcriptText = "", segmentsJSON = "[]"
+        var keyPointsJSON = "[]", actionItemsJSON = "[]", followUpEmail = ""
+        var translatedText = "", translatedLanguage = "", folderID = "", tagsJSON = "[]"
+        var categoryRaw = "", autoCategory = true, isFavorite = false, highlightsJSON = "[]"
+        var formatsJSON = "{}", aiSpeakerNamesJSON = "[]", participantsJSON = "[]", aiEngine = ""
+        var voiceprintsJSON = "{}", deletedAt: Date?, isLocked = false
+        var keyPointTimesJSON = "[]", timedNotesJSON = "[]", processingSeconds = 0.0
+        var decisionsJSON = "[]", chaptersJSON = "[]", flashcardsJSON = "[]"
+        var isArchived = false, consentNoted = false
+        var photosData: Data?, micAudio: Data?, systemAudio: Data?
+    }
 
+    struct FolderItem: Codable {
+        var id: UUID, name: String, colorName: String, symbol: String, createdAt: Date, sortIndex: Int
+    }
+
+    struct File: Codable {
+        var format = 2
+        var exportedAt = Date()
+        var notes: [Note]
+        var folders: [FolderItem]
+    }
+
+    let file: File
+
+    /// À appeler au moment d'exporter (pas dans le corps d'une vue : l'audio est lu sur le disque).
     @MainActor
-    init(meetings: [Meeting]) {
-        notes = meetings.map {
-            Note(id: $0.id, title: $0.title, createdAt: $0.createdAt, duration: $0.duration,
-                 language: $0.languageCode, category: $0.categoryRaw, project: $0.project, tags: $0.tags,
-                 participants: $0.attendeeNames, summary: $0.summary, keyPoints: $0.keyPoints,
-                 tasks: $0.actionItems, transcript: $0.segments, formats: $0.formats)
+    init(meetings: [Meeting], folders: [Folder] = [], includeAudio: Bool = false) {
+        let notes = meetings.map { m in
+            let full = Full(
+                autoTitle: m.autoTitle, attendees: m.attendees, calendarEventID: m.calendarEventID,
+                sourceDevice: m.sourceDevice, engine: m.engine, statusRaw: m.statusRaw, errorMessage: m.errorMessage,
+                transcriptText: m.transcriptText, segmentsJSON: m.segmentsJSON, keyPointsJSON: m.keyPointsJSON,
+                actionItemsJSON: m.actionItemsJSON, followUpEmail: m.followUpEmail, translatedText: m.translatedText,
+                translatedLanguage: m.translatedLanguage, folderID: m.folderID, tagsJSON: m.tagsJSON,
+                categoryRaw: m.categoryRaw, autoCategory: m.autoCategory, isFavorite: m.isFavorite,
+                highlightsJSON: m.highlightsJSON, formatsJSON: m.formatsJSON, aiSpeakerNamesJSON: m.aiSpeakerNamesJSON,
+                participantsJSON: m.participantsJSON, aiEngine: m.aiEngine, voiceprintsJSON: m.voiceprintsJSON,
+                deletedAt: m.deletedAt, isLocked: m.isLocked, keyPointTimesJSON: m.keyPointTimesJSON,
+                timedNotesJSON: m.timedNotesJSON, processingSeconds: m.processingSeconds,
+                decisionsJSON: m.decisionsJSON, chaptersJSON: m.chaptersJSON, flashcardsJSON: m.flashcardsJSON,
+                isArchived: m.isArchived, consentNoted: m.consentNoted,
+                photosData: includeAudio ? m.photosData : nil,
+                micAudio: includeAudio ? m.micAudio : nil,
+                systemAudio: includeAudio ? m.systemAudio : nil)
+            return Note(id: m.id, title: m.title, createdAt: m.createdAt, duration: m.duration,
+                        language: m.languageCode, category: m.categoryRaw, project: m.project, tags: m.tags,
+                        participants: m.attendeeNames, summary: m.summary, keyPoints: m.keyPoints,
+                        tasks: m.actionItems, transcript: m.segments, formats: m.formats, full: full)
         }
+        let folderItems = folders.map {
+            FolderItem(id: $0.id, name: $0.name, colorName: $0.colorName, symbol: $0.symbol,
+                       createdAt: $0.createdAt, sortIndex: $0.sortIndex)
+        }
+        file = File(notes: notes, folders: folderItems)
     }
 
     /// Contenu JSON de la sauvegarde.
@@ -94,11 +146,95 @@ struct BackupExport: Transferable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        return (try? encoder.encode(notes)) ?? Data()
+        return (try? encoder.encode(file)) ?? Data()
     }
 
-    static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .json) { backup in backup.jsonData }
-        .suggestedFileName { _ in "Résumo-sauvegarde-\(Date().formatted(.iso8601.year().month().day())).json" }
+    /// Écrit la sauvegarde dans un fichier temporaire, chiffrée si un mot de passe est donné.
+    func writeFile(password: String?) throws -> URL {
+        let day = Date().formatted(.iso8601.year().month().day())
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Résumo-sauvegarde-\(day).\(password == nil ? "json" : "resumo")")
+        let data = jsonData
+        try (password.map { try BackupCrypto.encrypt(data, password: $0) } ?? data).write(to: url, options: .atomic)
+        return url
+    }
+}
+
+/// Restauration d'une sauvegarde (chiffrée ou non, format 1 ou 2).
+enum BackupImporter {
+    struct Result { var added = 0, skipped = 0, folders = 0 }
+
+    static func isEncrypted(_ data: Data) -> Bool { data.prefix(BackupCrypto.magic.count) == BackupCrypto.magic }
+
+    static func decode(_ data: Data, password: String?) throws -> BackupExport.File {
+        var json = data
+        if isEncrypted(data) {
+            guard let password, !password.isEmpty else { throw BackupCrypto.CryptoError.badPassword }
+            json = try BackupCrypto.decrypt(data, password: password)
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        if let file = try? decoder.decode(BackupExport.File.self, from: json) { return file }
+        // Format 1 : simple liste de notes.
+        if let notes = try? decoder.decode([BackupExport.Note].self, from: json) {
+            return BackupExport.File(format: 1, notes: notes, folders: [])
+        }
+        throw BackupCrypto.CryptoError.badFormat
+    }
+
+    /// Ajoute les notes absentes (même identifiant = déjà là, on n'y touche pas).
+    @MainActor
+    static func restore(_ file: BackupExport.File, context: ModelContext) throws -> Result {
+        var result = Result()
+        let existingNotes = Set(((try? context.fetch(FetchDescriptor<Meeting>())) ?? []).map(\.id))
+        let existingFolders = Set(((try? context.fetch(FetchDescriptor<Folder>())) ?? []).map(\.id))
+        for item in file.folders where !existingFolders.contains(item.id) {
+            let folder = Folder(name: item.name, colorName: item.colorName, symbol: item.symbol, sortIndex: item.sortIndex)
+            folder.id = item.id
+            folder.createdAt = item.createdAt
+            context.insert(folder)
+            result.folders += 1
+        }
+        for note in file.notes {
+            if existingNotes.contains(note.id) { result.skipped += 1; continue }
+            let m = Meeting(title: note.title, language: MeetingLanguage(rawValue: note.language) ?? .french)
+            m.id = note.id
+            m.createdAt = note.createdAt
+            m.duration = note.duration
+            m.project = note.project
+            m.summary = note.summary
+            if let f = note.full {
+                m.autoTitle = f.autoTitle; m.attendees = f.attendees; m.calendarEventID = f.calendarEventID
+                m.sourceDevice = f.sourceDevice; m.engine = f.engine
+                m.statusRaw = f.statusRaw == MeetingStatus.processing.rawValue ? MeetingStatus.ready.rawValue : f.statusRaw
+                m.errorMessage = f.errorMessage; m.segmentsJSON = f.segmentsJSON; m.transcriptText = f.transcriptText
+                m.keyPointsJSON = f.keyPointsJSON; m.actionItemsJSON = f.actionItemsJSON; m.followUpEmail = f.followUpEmail
+                m.translatedText = f.translatedText; m.translatedLanguage = f.translatedLanguage; m.folderID = f.folderID
+                m.tagsJSON = f.tagsJSON; m.categoryRaw = f.categoryRaw; m.autoCategory = f.autoCategory
+                m.isFavorite = f.isFavorite; m.highlightsJSON = f.highlightsJSON; m.formatsJSON = f.formatsJSON
+                m.aiSpeakerNamesJSON = f.aiSpeakerNamesJSON; m.participantsJSON = f.participantsJSON
+                m.aiEngine = f.aiEngine; m.voiceprintsJSON = f.voiceprintsJSON; m.deletedAt = f.deletedAt
+                m.isLocked = f.isLocked; m.keyPointTimesJSON = f.keyPointTimesJSON; m.timedNotesJSON = f.timedNotesJSON
+                m.processingSeconds = f.processingSeconds; m.decisionsJSON = f.decisionsJSON
+                m.chaptersJSON = f.chaptersJSON; m.flashcardsJSON = f.flashcardsJSON; m.isArchived = f.isArchived
+                m.consentNoted = f.consentNoted; m.photosData = f.photosData
+                m.micAudio = f.micAudio; m.systemAudio = f.systemAudio
+            } else {
+                m.autoTitle = false
+                m.categoryRaw = note.category
+                m.tags = note.tags
+                m.attendees = note.participants.joined(separator: ", ")
+                m.keyPoints = note.keyPoints
+                m.actionItems = note.tasks
+                m.segments = note.transcript
+                m.formats = note.formats
+                m.sourceDevice = ""
+                m.status = .ready
+            }
+            context.insert(m)
+            result.added += 1
+        }
+        try context.save()
+        return result
     }
 }

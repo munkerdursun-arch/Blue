@@ -1,3 +1,4 @@
+import SwiftData
 import AVFoundation
 import Foundation
 import Testing
@@ -148,4 +149,38 @@ struct ResumoTests {
         let seconds = Double(file.length) / file.processingFormat.sampleRate
         #expect(seconds > 1.8, "fréquence \(rate) : \(seconds) s")
     }
+}
+
+// MARK: - Sauvegarde et restauration
+
+@MainActor
+@Test func backupRoundTripRestoresEverything() throws {
+    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+    let source = try ModelContainer(for: Meeting.self, Folder.self, configurations: config).mainContext
+    let folder = Folder(name: "Travail")
+    source.insert(folder)
+    let note = Meeting(title: "Point client", language: .french)
+    note.summary = "Résumé"
+    note.folderID = folder.id.uuidString
+    note.isFavorite = true
+    note.micAudio = Data([1, 2, 3, 4])
+    note.segments = [TranscriptSegment(start: 0, end: 2, text: "Bonjour", speaker: "Moi")]
+    source.insert(note)
+
+    let backup = BackupExport(meetings: [note], folders: [folder], includeAudio: true)
+    let sealed = try BackupCrypto.encrypt(backup.jsonData, password: "motdepasse1")
+    let file = try BackupImporter.decode(sealed, password: "motdepasse1")
+
+    let target = try ModelContainer(for: Meeting.self, Folder.self,
+                                    configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)).mainContext
+    let result = try BackupImporter.restore(file, context: target)
+    #expect(result.added == 1 && result.folders == 1)
+    let restored = try #require(try target.fetch(FetchDescriptor<Meeting>()).first)
+    #expect(restored.id == note.id && restored.summary == "Résumé" && restored.isFavorite)
+    #expect(restored.micAudio == Data([1, 2, 3, 4]))
+    #expect(restored.segments.first?.text == "Bonjour")
+    #expect(restored.folderID == folder.id.uuidString)
+    // Deuxième restauration : rien n'est dupliqué.
+    #expect(try BackupImporter.restore(file, context: target).skipped == 1)
+    #expect(try target.fetchCount(FetchDescriptor<Meeting>()) == 1)
 }
