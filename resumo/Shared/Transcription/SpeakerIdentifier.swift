@@ -63,8 +63,19 @@ actor SpeakerDiarizer {
 @MainActor
 enum SpeakerIdentifier {
     /// - files: pistes audio (0 = micro, 1 = son du Mac), dans l'ordre d'enregistrement.
+    /// Dernière raison d'échec de la séparation des voix (affichée quand on la relance à la main).
+    static var lastProblem: String?
+
     static func identify(_ meeting: Meeting, files: [(speaker: String, url: URL)]) async {
-        guard AppSettings.identifySpeakers, !files.isEmpty else { return }
+        lastProblem = nil
+        guard AppSettings.identifySpeakers else {
+            lastProblem = "La reconnaissance des voix est désactivée dans Réglages."
+            return
+        }
+        guard !files.isEmpty else {
+            lastProblem = "Pas d'audio sur cet appareil pour cette note."
+            return
+        }
         var segments = meeting.segments
         guard !segments.isEmpty else { return }
 
@@ -107,6 +118,7 @@ enum SpeakerIdentifier {
                 (turns, embeddings) = try await SpeakerDiarizer.shared.turns(in: file.url, minSpeakers: minVoices, maxSpeakers: maxVoices)
             } catch {
                 print("Résumo : séparation des voix impossible : \(error)")
+                lastProblem = "Séparation des voix impossible : \(error.localizedDescription). À la première utilisation, l'appareil doit être connecté à Internet pour télécharger le modèle de voix."
                 continue
             }
             guard !turns.isEmpty else { continue }

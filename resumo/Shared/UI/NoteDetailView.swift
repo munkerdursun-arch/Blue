@@ -80,13 +80,24 @@ struct NoteDetailView: View {
         }
         }
         .themedBackground()
-        .overlay(alignment: .bottom) { if player.isReady && AppLock.shared.isReadable(meeting) { playerBar } }
+        .overlay(alignment: .bottom) {
+            if player.isReady && AppLock.shared.isReadable(meeting) {
+                playerBar
+            } else if let missing = missingAudioMessage, AppLock.shared.isReadable(meeting) {
+                Label(missing, systemImage: "waveform.slash")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 12).padding(.horizontal)
+            }
+        }
         .navigationTitle("")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar { toolbarContent }
-        .task(id: meeting.id) { await player.load(meeting) }
+        // Rechargé quand l'audio arrive par iCloud après l'ouverture de la note.
+        .task(id: "\(meeting.id)-\(meeting.micAudio != nil || meeting.systemAudio != nil)") { await player.load(meeting) }
         .onDisappear { player.tearDown() }
         .translationTask(translationConfig) { session in await translate(with: session) }
         .sheet(item: $openFormat) { FormatResultView(meeting: meeting, format: $0) }
@@ -601,7 +612,22 @@ struct NoteDetailView: View {
     }
 
     private func seekOrShow(_ time: Double) {
-        if player.isReady { player.seek(to: max(0, time), play: true) } else { tab = .transcript }
+        if player.isReady {
+            player.seek(to: max(0, time), play: true)
+        } else if let missing = missingAudioMessage {
+            copiedMessage = missing
+        } else {
+            tab = .transcript
+        }
+    }
+
+    /// Explication quand la note n'a pas (encore) d'audio sur cet appareil ; nil si l'audio est là.
+    private var missingAudioMessage: String? {
+        guard meeting.micAudio == nil && meeting.systemAudio == nil, meeting.status != .processing else { return nil }
+        if meeting.sourceDevice != Meeting.currentDevice {
+            return "L'audio de cette note n'est pas encore arrivé de ton \(meeting.sourceDevice) par iCloud. Ouvre Résumo sur ton \(meeting.sourceDevice), en Wi-Fi, quelques minutes."
+        }
+        return "Aucun audio n'a été enregistré pour cette note (micro non autorisé, ou audio supprimé pour gagner de la place)."
     }
 
     private func readAloud() {
@@ -706,13 +732,24 @@ struct NoteDetailView: View {
                 Task {
                     working = "Reconnaissance des voix…"
                     errorText = nil
+                    let before = Set(meeting.segments.map(\.speaker))
                     await MeetingProcessor.reidentifySpeakers(meeting, context: context)
                     working = nil
+                    if let problem = SpeakerIdentifier.lastProblem {
+                        copiedMessage = problem
+                    } else if Set(meeting.segments.map(\.speaker)) == before {
+                        copiedMessage = SpeakerIdentifier.otherParticipants(of: meeting).isEmpty
+                            ? "Une seule voix a été trouvée. Ajoute d'abord les participants de la réunion (onglet Participants), puis relance : Résumo cherchera alors le bon nombre de voix."
+                            : "Les voix n'ont pas changé : l'analyse n'a pas trouvé de voix différentes. Des voix proches ou un enregistrement éloigné du micro rendent la séparation difficile."
+                    }
                 }
             } label: { Label("Refaire la reconnaissance des voix", systemImage: "person.wave.2") }
                 .buttonStyle(.bordered)
                 .disabled(working != nil || meeting.micAudio == nil || meeting.segments.isEmpty)
 
+            if let missing = missingAudioMessage {
+                Label(missing, systemImage: "waveform.slash").font(.caption).foregroundStyle(.orange)
+            }
             Text("Les voix sont séparées sur l'appareil (aucun envoi). L'IA propose un nom quand une personne se présente ou est appelée par son prénom ; vérifie et corrige si besoin. Donner à une voix le nom d'une autre les fusionne.")
                 .font(.caption).foregroundStyle(.secondary)
         }
