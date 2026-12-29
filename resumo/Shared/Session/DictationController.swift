@@ -83,6 +83,7 @@ final class DictationController {
         isRecording = false
         isProcessing = true
         await mic?.stop()
+        if let fileURL { await ResilientAudioWriter.finalize(url: fileURL) }
 
         var text = ""
         do {

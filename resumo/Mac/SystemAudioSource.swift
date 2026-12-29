@@ -20,7 +20,7 @@ final class SystemAudioSource: NSObject, AudioSource, SCStreamOutput, SCStreamDe
     private var stream: SCStream?
     private var recording: SCRecordingOutput?
     private var videoDone = false
-    private var writer: AVAudioFile?
+    private var writer: ResilientAudioWriter?
     private var fileURL: URL?
     private let converter = BufferConverter()
     private let queue = DispatchQueue(label: "resumo.system-audio")
@@ -130,7 +130,10 @@ final class SystemAudioSource: NSObject, AudioSource, SCStreamOutput, SCStreamDe
         try? await stream?.stopCapture()   // referme aussi la vidéo
         stream = nil
         recording = nil
-        queue.sync { writer = nil }   // referme le fichier
+        queue.sync {
+            writer?.close()   // referme le fichier
+            writer = nil
+        }
     }
 
     // MARK: SCStreamOutput
@@ -141,9 +144,9 @@ final class SystemAudioSource: NSObject, AudioSource, SCStreamOutput, SCStreamDe
               let monoBuffer = try? converter.convert(pcm, to: mono) else { return }
         if isPaused { return }
         if writer == nil, let fileURL {
-            writer = try? AudioFiles.makeWriter(url: fileURL, format: mono)
+            writer = try? ResilientAudioWriter(url: fileURL, format: mono)
         }
-        try? writer?.write(from: monoBuffer)
+        writer?.write(monoBuffer)
         onBuffer?(monoBuffer)
     }
 

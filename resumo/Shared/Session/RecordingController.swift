@@ -350,6 +350,8 @@ final class RecordingController {
         // Arrêt des captures, chacune limitée à 3 s (l'arrêt de la capture du son
         // du Mac peut parfois tarder).
         for source in sources { _ = await waitAtMost(3) { await source.stop() } }
+        // Audio enregistré en secours (encodeur AAC refusé) : converti avant d'être gardé.
+        for file in files { await ResilientAudioWriter.finalize(url: file.url) }
 
         // 1. La note est créée et sauvegardée tout de suite, avec l'audio et le texte
         //    déjà reconnu en direct : rien n'est perdu, et l'écran se ferme sans attendre.

@@ -10,7 +10,7 @@ final class MicSource: AudioSource {
 
     private var engine = AVAudioEngine()
     private let converter = BufferConverter()
-    private var writer: AVAudioFile?
+    private var writer: ResilientAudioWriter?
     private var interruptionObserver: NSObjectProtocol?
 
     /// Annulation d'écho (Mac) : retire du micro le son qui sort des haut-parleurs.
@@ -62,7 +62,7 @@ final class MicSource: AudioSource {
         guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw ResumoError.noMicrophone }
         guard let mono = AudioFiles.monoFormat(sampleRate: inputFormat.sampleRate) else { throw ResumoError.audioFormat }
 
-        writer = try AudioFiles.makeWriter(url: fileURL, format: mono)
+        writer = try ResilientAudioWriter(url: fileURL, format: mono)
 
         input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { [weak self] buffer, _ in
             guard let self, let monoBuffer = try? self.converter.convert(Self.firstChannel(of: buffer, as: mono), to: mono) else { return }
@@ -70,7 +70,7 @@ final class MicSource: AudioSource {
                 self.onLevel?(0)
                 return
             }
-            try? self.writer?.write(from: monoBuffer)
+            self.writer?.write(monoBuffer)
             self.onLevel?(AudioLevel.of(monoBuffer))
             self.onBuffer?(monoBuffer)
         }
@@ -95,7 +95,8 @@ final class MicSource: AudioSource {
     func stop() async {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
-        writer = nil   // libérer le fichier le referme proprement
+        writer?.close()
+        writer = nil
         #if os(iOS)
         if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
