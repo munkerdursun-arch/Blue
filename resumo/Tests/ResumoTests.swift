@@ -156,7 +156,9 @@ struct ResumoTests {
 @MainActor
 @Test func backupRoundTripRestoresEverything() throws {
     let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-    let source = try ModelContainer(for: Meeting.self, Folder.self, configurations: config).mainContext
+    // Les conteneurs doivent rester en vie tant que leurs contextes servent.
+    let sourceContainer = try ModelContainer(for: Meeting.self, Folder.self, configurations: config)
+    let source = sourceContainer.mainContext
     let folder = Folder(name: "Travail")
     source.insert(folder)
     let note = Meeting(title: "Point client", language: .french)
@@ -171,8 +173,9 @@ struct ResumoTests {
     let sealed = try BackupCrypto.encrypt(backup.jsonData, password: "motdepasse1")
     let file = try BackupImporter.decode(sealed, password: "motdepasse1")
 
-    let target = try ModelContainer(for: Meeting.self, Folder.self,
-                                    configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)).mainContext
+    let targetContainer = try ModelContainer(for: Meeting.self, Folder.self,
+                                             configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+    let target = targetContainer.mainContext
     let result = try BackupImporter.restore(file, context: target)
     #expect(result.added == 1 && result.folders == 1)
     let restored = try #require(try target.fetch(FetchDescriptor<Meeting>()).first)
