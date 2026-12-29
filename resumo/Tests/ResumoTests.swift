@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 @testable import Resumo
@@ -121,4 +122,30 @@ struct ResumoTests {
     let found = TermSuggester.candidates(in: text, known: [])
     #expect(found.contains("CRM"))
     #expect(found.contains("Kubernetes"))
+}
+
+// MARK: - Écriture audio robuste
+
+@Test func resilientWriterNeverLeavesAnEmptyFile() async throws {
+    for rate in [48_000.0, 192_000.0] {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("resilient-\(Int(rate))-\(UUID().uuidString).m4a")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let format = try #require(AudioFiles.monoFormat(sampleRate: rate))
+        let writer = try ResilientAudioWriter(url: url, format: format)
+        // 2 s de son (440 Hz) par tampons de 4096 échantillons.
+        var written = 0
+        while written < Int(rate * 2) {
+            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4096))
+            buffer.frameLength = 4096
+            let data = try #require(buffer.floatChannelData?[0])
+            for i in 0..<4096 { data[i] = 0.3 * sin(2 * .pi * 440 * Float(written + i) / Float(rate)) }
+            writer.write(buffer)
+            written += 4096
+        }
+        writer.close()
+        await ResilientAudioWriter.finalize(url: url)
+        let file = try AVAudioFile(forReading: url)
+        let seconds = Double(file.length) / file.processingFormat.sampleRate
+        #expect(seconds > 1.8, "fréquence \(rate) : \(seconds) s")
+    }
 }
