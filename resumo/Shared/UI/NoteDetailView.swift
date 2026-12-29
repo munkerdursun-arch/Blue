@@ -948,6 +948,13 @@ struct NoteDetailView: View {
                         }
                     }
                 }
+                Button {
+                    Task {
+                        let report = await AudioDiagnostic.report(for: meeting)
+                        let player = player.isReady ? "Lecteur : prêt, \(Int(player.duration)) s" : "Lecteur : non chargé"
+                        copiedMessage = report + "\n" + player
+                    }
+                } label: { Label("Diagnostic de l'audio", systemImage: "stethoscope") }
                 Button { meeting.isArchived.toggle(); save(); SpotlightIndex.index(meeting) } label: {
                     Label(meeting.isArchived ? "Sortir des archives" : "Archiver", systemImage: meeting.isArchived ? "tray.and.arrow.up" : "archivebox")
                 }

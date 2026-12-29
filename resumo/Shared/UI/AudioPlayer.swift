@@ -28,8 +28,13 @@ final class AudioPlayer {
     private var timeObserver: Any?
     private var tempFiles: [URL] = []
 
+    private var loadedID: UUID?
+
     func load(_ meeting: Meeting) async {
+        // Autre note affichée dans la même vue : on repart de zéro.
+        if loadedID != meeting.id { tearDown() }
         guard !isReady else { return }
+        loadedID = meeting.id
         let datas = [meeting.micAudio, meeting.systemAudio].compactMap { $0 }
         guard !datas.isEmpty else { return }
 
@@ -46,6 +51,12 @@ final class AudioPlayer {
             try? compositionTrack.insertTimeRange(CMTimeRange(start: .zero, duration: assetDuration), of: track, at: .zero)
         }
 
+        // Aucun fichier lisible : on n'affiche pas un lecteur vide qui ne jouerait rien.
+        guard !composition.tracks.isEmpty else {
+            tempFiles.forEach { try? FileManager.default.removeItem(at: $0) }
+            tempFiles = []
+            return
+        }
         let player = AVPlayer(playerItem: AVPlayerItem(asset: composition))
         self.player = player
         duration = (try? await composition.load(.duration).seconds) ?? 0
