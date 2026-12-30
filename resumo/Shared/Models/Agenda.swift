@@ -246,7 +246,6 @@ enum AgendaParser {
                 let diff = clocks[k + 1] - clocks[k]
                 if diff > 0 && diff <= 240 { items[i].minutes = diff }
             }
-            if let last = headIndex.last, items[last].minutes == 0, let d = durations.last { items[last].minutes = d }
             return items
         }
         // Sans durée écrite, l'écart entre deux horaires de début en tient lieu.
