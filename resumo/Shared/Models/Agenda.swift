@@ -193,13 +193,22 @@ enum AgendaParser {
         // On remonte ce bloc d'horaires (en sautant l'en-tête du tableau) pour ne rien en perdre.
         var tableStart = heads[0].line
         var leadingTimes = 0
-        var j = heads[0].line - 1
-        while j >= 0, isTimeOnly(lines[j]) || isBoilerplate(lines[j]) {
-            if isTimeOnly(lines[j]) { tableStart = j; leadingTimes += 1 }
-            j -= 1
+        // Début du tableau : sa ligne d'en-tête (« Horaire  Point abordé… ») si elle précède le point 1 ;
+        // entre les deux, des cellules d'autres colonnes (intervenant…) peuvent s'intercaler.
+        let headerLine = lines[..<heads[0].line].lastIndex { $0.lowercased().contains("horaire") && $0.lowercased().contains("point") }
+        if let headerLine {
+            for j in (headerLine + 1)..<heads[0].line where isTimeOnly(lines[j]) {
+                tableStart = min(tableStart, j)
+                leadingTimes += 1
+            }
         }
-        // Dans ce cas, les colonnes « Intervenant » et « Attendu » arrivent groupées, loin de leur ligne :
-        // on ne garde comme détails que la description du point (jusqu'à sa première phrase complète).
+        if leadingTimes == 0 {
+            var j = heads[0].line - 1
+            while j >= 0, isTimeOnly(lines[j]) || isBoilerplate(lines[j]) {
+                if isTimeOnly(lines[j]) { tableStart = j; leadingTimes += 1 }
+                j -= 1
+            }
+        }
         let columnMode = leadingTimes >= 3
 
         var items: [AgendaItem] = []

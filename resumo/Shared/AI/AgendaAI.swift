@@ -176,120 +176,12 @@ enum AgendaAI {
 // MARK: - Import d'un ordre du jour (#1)
 
 enum AgendaImport {
-    private struct Fragment {
-        var text: String
-        var minX: CGFloat
-        var maxX: CGFloat
-        var midY: CGFloat
-        var height: CGFloat
-    }
-
-    /// Texte d'un PDF remis dans l'ordre de lecture visuel, d'après la position de chaque caractère.
-    /// L'ordre interne d'un PDF peut mélanger les colonnes d'un tableau : on regroupe les caractères
-    /// en morceaux de ligne, puis on les trie de haut en bas et de gauche à droite.
-    /// Dans un tableau d'ordre du jour, les colonnes à droite des titres (intervenant, attendu) sont écartées.
-    static func pdfText(_ doc: PDFDocument) -> String {
-        var out: [String] = []
-        var titleX: CGFloat?
-        for index in 0..<doc.pageCount {
-            guard let page = doc.page(at: index), let string = page.string else { continue }
-            let ns = string as NSString
-            var frags: [Fragment] = []
-            var current: Fragment?
-            var pendingSpace = false
-            var i = 0
-            while i < ns.length {
-                let range = ns.rangeOfComposedCharacterSequence(at: i)
-                let ch = ns.substring(with: range)
-                let box = page.characterBounds(at: i)
-                i = range.location + range.length
-                if ch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || box.width <= 0 || box.height <= 0 {
-                    if ch == " " || ch == "\t" { pendingSpace = true } else if let c = current { frags.append(c); current = nil }
-                    continue
-                }
-                if var c = current, abs(box.midY - c.midY) < c.height * 0.5,
-                   box.minX >= c.maxX - c.height * 0.3, box.minX - c.maxX < c.height * 1.2 {
-                    if pendingSpace || box.minX - c.maxX > c.height * 0.2 { c.text += " " }
-                    c.text += ch
-                    c.maxX = max(c.maxX, box.maxX)
-                    current = c
-                } else {
-                    if let c = current { frags.append(c) }
-                    current = Fragment(text: ch, minX: box.minX, maxX: box.maxX, midY: box.midY, height: max(box.height, 4))
-                }
-                pendingSpace = false
-            }
-            if let c = current { frags.append(c) }
-            guard !frags.isEmpty else { continue }
-
-            // Lignes visuelles : de haut en bas (y décroissant dans un PDF), puis de gauche à droite.
-            frags.sort { $0.midY > $1.midY }
-            var rows: [[Fragment]] = []
-            for f in frags {
-                if let last = rows.last?.first, abs(last.midY - f.midY) < min(last.height, f.height) * 0.5 {
-                    rows[rows.count - 1].append(f)
-                } else {
-                    rows.append([f])
-                }
-            }
-            rows = rows.map { row in
-                // Morceaux voisins sur la même ligne : on les recolle.
-                var merged: [Fragment] = []
-                for f in row.sorted(by: { $0.minX < $1.minX }) {
-                    if var m = merged.last, f.minX - m.maxX < m.height * 1.2, f.minX >= m.maxX - m.height {
-                        m.text += (f.minX - m.maxX > m.height * 0.2 ? " " : "") + f.text
-                        m.maxX = max(m.maxX, f.maxX)
-                        merged[merged.count - 1] = m
-                    } else {
-                        merged.append(f)
-                    }
-                }
-                return merged
-            }
-
-            // Colonne des titres numérotés « 1. … » et début de la colonne suivante sur les mêmes lignes.
-            let isTitle: (Fragment) -> Bool = { $0.text.range(of: #"^\d{1,2}\s*[.)]\s+\p{L}"#, options: .regularExpression) != nil }
-            let titleRows = rows.filter { $0.contains(where: isTitle) }
-            if let x = titleRows.flatMap({ $0.filter(isTitle) }).map(\.minX).min() { titleX = x }
-            var rightEdge = CGFloat.greatestFiniteMagnitude
-            if let tx = titleX {
-                for row in titleRows {
-                    if let next = row.filter({ $0.minX > tx + 40 }).map(\.minX).min() { rightEdge = min(rightEdge, next) }
-                }
-            }
-            let firstTitleY = titleRows.first?.first?.midY ?? -.greatestFiniteMagnitude
-
-            for row in rows {
-                var kept: [Fragment] = []
-                for f in row {
-                    if let tx = titleX, f.midY <= firstTitleY + 1 || titleRows.isEmpty {
-                        let timeOnly = AgendaParser.isTimeOnly(f.text)
-                        let inTitleColumn = f.minX >= tx - 4 && f.minX < rightEdge - 4
-                        if !(timeOnly && f.minX < tx) && !inTitleColumn { continue }
-                    }
-                    kept.append(f)
-                }
-                out.append(contentsOf: kept.map(\.text))
-            }
-        }
-        return out.joined(separator: "\n")
-    }
-
     /// Texte d'un fichier : PDF, texte, RTF, Word (sur Mac), ou image (texte lu sur l'appareil).
     static func text(from url: URL) async -> String {
         let ext = url.pathExtension.lowercased()
         if ext == "pdf" {
             guard let doc = PDFDocument(url: url) else { return "" }
-            // La lecture par position n'est gardée que si elle retrouve un tableau de points numérotés ;
-            // sinon on garde le texte brut du PDF (lecture d'origine).
-            let visual = pdfText(doc)
-            let raw = doc.string ?? ""
-            if AgendaParser.isStructured(visual) && !AgendaParser.isStructured(raw) { return visual }
-            if AgendaParser.isStructured(visual), AgendaParser.isStructured(raw),
-               AgendaParser.parse(visual).filter({ $0.minutes > 0 }).count > AgendaParser.parse(raw).filter({ $0.minutes > 0 }).count {
-                return visual
-            }
-            return raw
+            return doc.string ?? ""
         }
         if ["png", "jpg", "jpeg", "heic", "heif", "tiff", "gif", "webp"].contains(ext) {
             guard let data = try? Data(contentsOf: url) else { return "" }

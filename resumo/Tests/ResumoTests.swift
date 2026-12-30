@@ -487,3 +487,56 @@ struct ResumoTests {
     #expect(items[1].title == "Revue des références (Datums) & alignement TouchDMIS")
     #expect(items[3].details == "Examen des cotes sensibles (perpendicularité, H7/H8).")
 }
+
+@Test func agendaParserReadsApplePDFOrder() {
+    // Ordre exact rendu par PDFKit pour un tableau d'ordre du jour réel : colonne Horaire d'abord,
+    // avec l'intervenant du 1er point glissé au milieu, puis les points, puis les autres intervenants.
+    let text = """
+    Date & Horaire Jeudi 14 mai 2026 — 09h30
+    Lieu Salle Méthodes / Poste
+    à 10h30 (60 min)
+    Déroulé de l'ordre du jour
+    Horaire Point abordé & Détails Intervenant Attendu
+    09h30
+    (5 min)
+    Chef d'équipe
+    Usinage
+    Planning du jour
+    09h35
+    (15 min)
+    09h50
+    (15 min)
+    10h05
+    (15 min)
+    1. Tour de table & bilan des urgences atelier
+    Point rapide sur les pièces prioritaires en attente
+    de mesure.
+    2. Revue des références (Datums) & alignement
+    TouchDMIS
+    Validation des faces d'appui sur le montage,
+    3-2-1 avant passage en mode automatique (DCC).
+    3. Stratégie de palpage & sécurité outillage
+    Vérification des dégagements autour des brides.
+    4. Analyse des écarts hors tolérance & dérives
+    Examen des cotes sensibles (perpendicularité,
+    évaluation de la répétabilité de mesure.
+    Programmeur MMT Repère PCS figé
+    Gamme
+    sécurisée
+    Ordre du Jour — Réunion Technique Usinage & Métrologie 3D Page 1 of 2
+    Horaire Point abordé & Détails Intervenant Attendu
+    10h20
+    (10 min)
+    5. Décisions, responsabilités & clôture
+    Attribution des actions correctives avec
+    fixation du point de suivi de la série suivante.
+    Responsable
+    Métrologie
+    Préparation demandée avant la séance
+    """
+    let items = AgendaParser.parse(text)
+    #expect(items.count == 5)
+    #expect(items.map(\.minutes) == [5, 15, 15, 15, 10])
+    #expect(items[3].details == "Examen des cotes sensibles (perpendicularité, évaluation de la répétabilité de mesure.")
+    #expect(items[4].details == "Attribution des actions correctives avec fixation du point de suivi de la série suivante.")
+}
