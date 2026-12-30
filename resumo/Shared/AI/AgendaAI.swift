@@ -12,6 +12,7 @@ enum AgendaAI {
 
     /// Ajoute à chaque point une courte préparation : ce qui s'est dit avant, ce qui reste ouvert,
     /// les questions à poser. S'appuie sur les notes passées avec les mêmes personnes et sur le même sujet.
+    @MainActor
     static func prepare(_ agenda: Agenda, title: String, people: [String], notes: [Meeting]) async throws -> Agenda {
         guard !agenda.isEmpty else { return agenda }
         var material = "Réunion à venir : \(title.isEmpty ? "sans titre" : title)\n"
@@ -60,6 +61,7 @@ enum AgendaAI {
 
     /// Rédige le compte rendu de chaque point et indique s'il a été traité.
     /// Avec les repères « Point suivant », chaque point est résumé à partir de son seul passage.
+    @MainActor
     static func writeReports(_ meeting: Meeting) async throws {
         var agenda = meeting.agenda
         guard !agenda.isEmpty, !meeting.segments.isEmpty else { return }
