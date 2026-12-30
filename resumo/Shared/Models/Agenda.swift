@@ -168,6 +168,12 @@ enum AgendaParser {
         return lineByLine(lines)
     }
 
+    /// Le texte contient-il une liste de points numérotés 1., 2., 3.… ?
+    static func isStructured(_ text: String) -> Bool {
+        let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+        return numbered(lines.filter { !$0.isEmpty }) != nil
+    }
+
     // MARK: Document structuré
 
     private static let numberedPattern = #"^\s*(\d{1,2})\s*[.)]\s+(\S.*)$"#

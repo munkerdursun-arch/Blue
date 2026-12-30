@@ -280,8 +280,16 @@ enum AgendaImport {
         let ext = url.pathExtension.lowercased()
         if ext == "pdf" {
             guard let doc = PDFDocument(url: url) else { return "" }
-            let text = pdfText(doc)
-            return text.isEmpty ? (doc.string ?? "") : text
+            // La lecture par position n'est gardée que si elle retrouve un tableau de points numérotés ;
+            // sinon on garde le texte brut du PDF (lecture d'origine).
+            let visual = pdfText(doc)
+            let raw = doc.string ?? ""
+            if AgendaParser.isStructured(visual) && !AgendaParser.isStructured(raw) { return visual }
+            if AgendaParser.isStructured(visual), AgendaParser.isStructured(raw),
+               AgendaParser.parse(visual).filter({ $0.minutes > 0 }).count > AgendaParser.parse(raw).filter({ $0.minutes > 0 }).count {
+                return visual
+            }
+            return raw
         }
         if ["png", "jpg", "jpeg", "heic", "heif", "tiff", "gif", "webp"].contains(ext) {
             guard let data = try? Data(contentsOf: url) else { return "" }
