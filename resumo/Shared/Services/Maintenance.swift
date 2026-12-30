@@ -116,7 +116,7 @@ struct BackupExport {
         var prepared: [PreparedItem]?
     }
 
-    let file: File
+    var file: File
 
     /// À appeler au moment d'exporter (pas dans le corps d'une vue : l'audio est lu sur le disque).
     @MainActor
