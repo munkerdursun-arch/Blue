@@ -28,6 +28,12 @@ final class CalendarService {
             .min { abs($0.startDate.timeIntervalSince(now)) < abs($1.startDate.timeIntervalSince(now)) }
     }
 
+    /// Description de l'invitation (souvent l'ordre du jour), vide si aucune.
+    func notes(forEventID id: String) -> String {
+        guard hasAccess, !id.isEmpty, let event = store.event(withIdentifier: id) else { return "" }
+        return event.notes ?? ""
+    }
+
     /// Adresses e-mail des invités d'une réunion du calendrier (pour envoyer le compte rendu).
     func emails(forEventID id: String) -> [String: String] {
         guard hasAccess, !id.isEmpty, let event = store.event(withIdentifier: id) else { return [:] }

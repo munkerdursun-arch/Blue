@@ -58,7 +58,9 @@ struct NoteDetailView: View {
                 statusBanners
                 tabPicker
                 switch tab {
-                case .summary: summaryTab
+                case .summary:
+                    if !meeting.agenda.isEmpty { NoteAgendaSection(meeting: meeting) { seekOrShow($0) } }
+                    summaryTab
                 case .transcript: transcriptTab
                 case .people: peopleTab
                 case .formats: FormatsGrid(meeting: meeting) { openFormat = $0 }

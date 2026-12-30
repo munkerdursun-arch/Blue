@@ -64,6 +64,7 @@ struct StorageView: View {
     @AppStorage(SettingsKey.audioRetentionMonths) private var retention = 0
     @State private var message: String?
     @Query private var folders: [Folder]
+    @Query private var preparedMeetings: [PreparedMeeting]
     @State private var includeAudio = true
     @State private var preparing = false
     @State private var backupURL: URL?
@@ -150,7 +151,7 @@ struct StorageView: View {
         let password = backupPassword.count >= 8 ? backupPassword : nil
         Task {
             await Task.yield()   // laisse s'afficher « Préparation… »
-            let backup = BackupExport(meetings: notes + trashedNotes(), folders: folders, includeAudio: includeAudio)
+            let backup = BackupExport(meetings: notes + trashedNotes(), folders: folders, prepared: preparedMeetings, includeAudio: includeAudio)
             do {
                 backupURL = try backup.writeFile(password: password)
                 let size = backupURL.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize } ?? 0

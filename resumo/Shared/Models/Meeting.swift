@@ -89,6 +89,9 @@ final class Meeting {
     /// L'utilisateur a indiqué avoir prévenu les participants de l'enregistrement.
     var consentNoted: Bool = false
 
+    /// Ordre du jour (points, repères, compte rendu par point) en JSON ; vide si aucun.
+    var agendaJSON: String = ""
+
     /// Audio compressé (AAC). Stocké hors de la base et synchronisé en pièce jointe iCloud.
     @Attribute(.externalStorage) var micAudio: Data?
     /// Son des visios capturé sur le Mac (participants distants).

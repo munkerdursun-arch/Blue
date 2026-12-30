@@ -10,6 +10,8 @@ struct TodayCard: View {
     var router = AppRouter.shared
     @State private var summarizing: UUID?
     @State private var briefFor: EKEventInfo?
+    @State private var preparing: PreparedMeeting?
+    @State private var preparingInvitation = ""
     @State private var scheduleTick = false
 
     var body: some View {
@@ -29,6 +31,9 @@ struct TodayCard: View {
             }
             .card(padding: 14)
             tools
+        }
+        .sheet(item: $preparing) { prepared in
+            PrepareMeetingView(prepared: prepared, invitationText: preparingInvitation)
         }
         .sheet(item: $briefFor) { event in
             SheetContainer(close: "OK", content: BriefView(title: event.title,
@@ -85,6 +90,11 @@ struct TodayCard: View {
                     .help("Enregistrer automatiquement cette réunion à l'heure prévue")
                     .id(scheduleTick)
                 }
+                Button { prepare(event) } label: {
+                    Label(AgendaStore.prepared(forEvent: event.id, context) == nil ? "Préparer" : "Ordre du jour", systemImage: "list.number")
+                }
+                    .buttonStyle(SoftButtonStyle())
+                    .help("Déposer l'ordre du jour et préparer la réunion")
                 Button { briefFor = event } label: { Label("Brief", systemImage: "doc.text.magnifyingglass") }
                     .buttonStyle(SoftButtonStyle())
                     .help("Ce qui s'est dit la dernière fois et ce qui reste à faire")
@@ -193,6 +203,25 @@ struct TodayCard: View {
         } catch {
             note.errorMessage = error.localizedDescription
         }
+    }
+}
+
+extension TodayCard {
+    /// Ouvre (ou crée) la préparation liée à cette réunion du calendrier.
+    func prepare(_ event: EKEventInfo) {
+        preparingInvitation = CalendarService.shared.notes(forEventID: event.id)
+        if let existing = AgendaStore.prepared(forEvent: event.id, context) {
+            preparing = existing
+            return
+        }
+        let new = PreparedMeeting(title: event.title)
+        new.calendarEventID = event.id
+        new.scheduledAt = event.start
+        new.participants = event.attendees.split(separator: ",")
+            .map { Participant(name: $0.trimmingCharacters(in: .whitespaces)) }
+            .filter { !$0.name.isEmpty }
+        context.insert(new)
+        preparing = new
     }
 }
 

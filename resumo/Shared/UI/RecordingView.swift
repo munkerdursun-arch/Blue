@@ -39,6 +39,7 @@ struct RecordingView: View {
                     consentBanner
                 }
                 if controller.isRecording { toolsBar }
+                if controller.isRecording && !controller.agenda.isEmpty { RecordingAgendaCard() }
                 if let error = controller.lastError {
                     Banner(text: error, systemImage: "exclamationmark.triangle", tint: .white)
                         .foregroundStyle(.white)
@@ -76,7 +77,10 @@ struct RecordingView: View {
         }
         #endif
         .translationTask(subtitleConfig) { session in await translateSubtitles(session) }
-        .onChange(of: controller.liveSegments.count) { _, _ in refreshSubtitles() }
+        .onChange(of: controller.liveSegments.count) { _, _ in
+            refreshSubtitles()
+            controller.updateAgendaSuggestion()
+        }
         .confirmationDialog("Abandonner l'enregistrement ?", isPresented: $confirmCancel) {
             Button("Abandonner", role: .destructive) { Task { await controller.cancel() } }
         } message: { Text("L'audio enregistré sera supprimé.") }

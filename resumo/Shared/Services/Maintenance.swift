@@ -94,10 +94,17 @@ struct BackupExport {
         var decisionsJSON = "[]", chaptersJSON = "[]", flashcardsJSON = "[]"
         var isArchived = false, consentNoted = false
         var photosData: Data?, micAudio: Data?, systemAudio: Data?
+        /// Facultatif : absent des sauvegardes faites avant l'ordre du jour.
+        var agendaJSON: String?
     }
 
     struct FolderItem: Codable {
         var id: UUID, name: String, colorName: String, symbol: String, createdAt: Date, sortIndex: Int
+    }
+
+    struct PreparedItem: Codable {
+        var id: UUID, title: String, calendarEventID: String, scheduledAt: Date?
+        var agendaJSON: String, participantsJSON: String, isTemplate: Bool, createdAt: Date, usedAt: Date?
     }
 
     struct File: Codable {
@@ -105,13 +112,15 @@ struct BackupExport {
         var exportedAt = Date()
         var notes: [Note]
         var folders: [FolderItem]
+        /// Réunions préparées et modèles d'ordre du jour (facultatif).
+        var prepared: [PreparedItem]?
     }
 
     let file: File
 
     /// À appeler au moment d'exporter (pas dans le corps d'une vue : l'audio est lu sur le disque).
     @MainActor
-    init(meetings: [Meeting], folders: [Folder] = [], includeAudio: Bool = false) {
+    init(meetings: [Meeting], folders: [Folder] = [], prepared: [PreparedMeeting] = [], includeAudio: Bool = false) {
         let notes = meetings.map { m in
             let full = Full(
                 autoTitle: m.autoTitle, attendees: m.attendees, calendarEventID: m.calendarEventID,
@@ -128,7 +137,8 @@ struct BackupExport {
                 isArchived: m.isArchived, consentNoted: m.consentNoted,
                 photosData: includeAudio ? m.photosData : nil,
                 micAudio: includeAudio ? m.micAudio : nil,
-                systemAudio: includeAudio ? m.systemAudio : nil)
+                systemAudio: includeAudio ? m.systemAudio : nil,
+                agendaJSON: m.agendaJSON.isEmpty ? nil : m.agendaJSON)
             return Note(id: m.id, title: m.title, createdAt: m.createdAt, duration: m.duration,
                         language: m.languageCode, category: m.categoryRaw, project: m.project, tags: m.tags,
                         participants: m.attendeeNames, summary: m.summary, keyPoints: m.keyPoints,
@@ -138,7 +148,12 @@ struct BackupExport {
             FolderItem(id: $0.id, name: $0.name, colorName: $0.colorName, symbol: $0.symbol,
                        createdAt: $0.createdAt, sortIndex: $0.sortIndex)
         }
-        file = File(notes: notes, folders: folderItems)
+        let preparedItems = prepared.map {
+            PreparedItem(id: $0.id, title: $0.title, calendarEventID: $0.calendarEventID, scheduledAt: $0.scheduledAt,
+                         agendaJSON: $0.agendaJSON, participantsJSON: $0.participantsJSON, isTemplate: $0.isTemplate,
+                         createdAt: $0.createdAt, usedAt: $0.usedAt)
+        }
+        file = File(notes: notes, folders: folderItems, prepared: preparedItems)
     }
 
     /// Contenu JSON de la sauvegarde.
@@ -195,6 +210,18 @@ enum BackupImporter {
             context.insert(folder)
             result.folders += 1
         }
+        let existingPrepared = Set(((try? context.fetch(FetchDescriptor<PreparedMeeting>())) ?? []).map(\.id))
+        for item in file.prepared ?? [] where !existingPrepared.contains(item.id) {
+            let p = PreparedMeeting(title: item.title, isTemplate: item.isTemplate)
+            p.id = item.id
+            p.calendarEventID = item.calendarEventID
+            p.scheduledAt = item.scheduledAt
+            p.agendaJSON = item.agendaJSON
+            p.participantsJSON = item.participantsJSON
+            p.createdAt = item.createdAt
+            p.usedAt = item.usedAt
+            context.insert(p)
+        }
         for note in file.notes {
             if existingNotes.contains(note.id) { result.skipped += 1; continue }
             let m = Meeting(title: note.title, language: MeetingLanguage(rawValue: note.language) ?? .french)
@@ -219,6 +246,7 @@ enum BackupImporter {
                 m.chaptersJSON = f.chaptersJSON; m.flashcardsJSON = f.flashcardsJSON; m.isArchived = f.isArchived
                 m.consentNoted = f.consentNoted; m.photosData = f.photosData
                 m.micAudio = f.micAudio; m.systemAudio = f.systemAudio
+                m.agendaJSON = f.agendaJSON ?? ""
             } else {
                 m.autoTitle = false
                 m.categoryRaw = note.category

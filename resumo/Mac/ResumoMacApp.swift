@@ -99,7 +99,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
 
 /// Entrées de la barre latérale.
 enum MacSection: Hashable {
-    case library, route(LibraryRoute), tasks, assistant, stats, people, projects, trash, decisions, archives
+    case library, route(LibraryRoute), tasks, assistant, stats, people, projects, trash, decisions, archives, prepared
 }
 
 struct MacRootView: View {
@@ -232,6 +232,7 @@ struct MacRootView: View {
                 row("Personnes", "person.2.fill", .pink, count: PeopleIndex.names(in: meetings).count).tag(MacSection.people)
                 row("Projets", "square.stack.3d.up.fill", .teal, count: ProjectIndex.all(in: meetings).count).tag(MacSection.projects)
                 row("Décisions", "checkmark.seal.fill", .green, count: meetings.reduce(0) { $0 + $1.decisions.count }).tag(MacSection.decisions)
+                row("Réunions préparées", "list.number", .indigo).tag(MacSection.prepared)
             }
             Section("Collections") {
                 ForEach([SmartCollection.favorites, .withOpenTasks, .unfiled] + NoteCategory.allCases.map { SmartCollection.category($0) }) { collection in
@@ -296,6 +297,7 @@ struct MacRootView: View {
         case .trash: TrashView()
         case .decisions: DecisionsView()
         case .archives: ArchivesView()
+        case .prepared: PreparedMeetingsView()
         }
     }
 

@@ -16,6 +16,14 @@ struct RecordingSetupView: View {
     @State private var newName = ""
     @State private var newRole = ""
     @State private var recordScreen = false
+    @State private var agenda = Agenda()
+    @State private var preparedID: UUID?
+    @State private var editingAgenda = false
+    @Query(filter: #Predicate<PreparedMeeting> { !$0.isTemplate && $0.usedAt == nil }, sort: \PreparedMeeting.createdAt, order: .reverse)
+    private var prepared: [PreparedMeeting]
+    @Query(filter: #Predicate<PreparedMeeting> { $0.isTemplate }, sort: \PreparedMeeting.title)
+    private var templates: [PreparedMeeting]
+    @Environment(\.modelContext) private var context
     @AppStorage(SettingsKey.myName) private var myName = ""
     #if os(macOS)
     /// true = visio sur ce Mac (son des participants à distance capté) ; false = présentiel.
@@ -39,6 +47,7 @@ struct RecordingSetupView: View {
                     modeSection
                     #endif
                     participantsSection
+                    agendaSection
                     #if os(macOS)
                     if remoteMeeting { screenSection }
                     #endif
@@ -53,6 +62,10 @@ struct RecordingSetupView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
             }
             .safeAreaInset(edge: .bottom) { startButton }
+            .sheet(isPresented: $editingAgenda) {
+                AgendaEditorSheet(agenda: $agenda, title: title, people: participants.map(\.name),
+                                  invitationText: CalendarService.shared.notes(forEventID: calendarEventID))
+            }
         }
         .onAppear(perform: prefill)
         #if os(macOS)
@@ -80,6 +93,71 @@ struct RecordingSetupView: View {
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
     }
     #endif
+
+    // MARK: - Ordre du jour
+
+    private var agendaSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Ordre du jour", systemImage: "list.number").font(.headline)
+                Spacer()
+                if !agenda.isEmpty {
+                    Text("\(agenda.items.count) point\(agenda.items.count > 1 ? "s" : "")\(agenda.plannedMinutes > 0 ? " · \(agenda.plannedMinutes) min" : "")")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if agenda.isEmpty {
+                Text("Facultatif : il s'affiche pendant la réunion, permet de passer d'un point à l'autre et structure le compte rendu.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(agenda.items.prefix(6).enumerated()), id: \.element.id) { i, item in
+                    Text("\(i + 1). \(item.title)").font(.callout).lineLimit(1)
+                }
+                if agenda.items.count > 6 { Text("…").foregroundStyle(.secondary) }
+            }
+            HStack(spacing: 10) {
+                Button { editingAgenda = true } label: {
+                    Label(agenda.isEmpty ? "Ajouter" : "Modifier", systemImage: agenda.isEmpty ? "plus" : "pencil")
+                }
+                .buttonStyle(.bordered)
+                if !prepared.isEmpty || !templates.isEmpty {
+                    Menu {
+                        if !prepared.isEmpty {
+                            Section("Réunions préparées") {
+                                ForEach(prepared) { item in
+                                    Button(item.title.isEmpty ? "Sans titre" : item.title) { use(item) }
+                                }
+                            }
+                        }
+                        if !templates.isEmpty {
+                            Section("Modèles") {
+                                ForEach(templates) { template in
+                                    Button(template.title) { agenda = AgendaStore.agenda(from: template, context) }
+                                }
+                            }
+                        }
+                    } label: { Label("Reprendre…", systemImage: "tray.and.arrow.down") }
+                    .fixedSize()
+                }
+                if !agenda.isEmpty {
+                    Button(role: .destructive) { agenda = Agenda(); preparedID = nil } label: { Label("Retirer", systemImage: "xmark") }
+                        .buttonStyle(.borderless)
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    /// Reprend une réunion préparée : titre, participants et ordre du jour.
+    private func use(_ item: PreparedMeeting) {
+        agenda = item.agenda
+        preparedID = item.id
+        if title.isEmpty { title = item.title }
+        if participants.isEmpty { participants = item.participants }
+        if calendarEventID.isEmpty { calendarEventID = item.calendarEventID }
+    }
 
     // MARK: - Participants
 
@@ -205,6 +283,8 @@ struct RecordingSetupView: View {
         let people = participants.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
         let title = title
         let eventID = calendarEventID
+        let agenda = agenda
+        let preparedID = preparedID
         #if os(macOS)
         let remote: Bool? = remoteMeeting
         let screen = remoteMeeting && recordScreen
@@ -221,7 +301,9 @@ struct RecordingSetupView: View {
                                                    calendarEventID: eventID,
                                                    participants: people,
                                                    recordScreen: screen,
-                                                   captureSystemAudio: remote)
+                                                   captureSystemAudio: remote,
+                                                   agenda: agenda,
+                                                   preparedID: preparedID)
         }
     }
 
@@ -237,6 +319,11 @@ struct RecordingSetupView: View {
 
     private func prefill() {
         guard participants.isEmpty, title.isEmpty, let event = CalendarService.shared.currentEvent() else { return }
+        // Réunion préparée pour cet événement : on reprend sa préparation.
+        if let ready = AgendaStore.prepared(forEvent: event.eventIdentifier ?? "", context) {
+            use(ready)
+            if !participants.isEmpty { return }
+        }
         title = event.title ?? ""
         calendarEventID = event.eventIdentifier ?? ""
         let known = recentPeople

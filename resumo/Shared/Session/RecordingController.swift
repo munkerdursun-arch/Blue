@@ -50,6 +50,14 @@ final class RecordingController {
     private(set) var isRecordingScreen = false
     /// L'accord des participants a été confirmé pendant l'enregistrement (#28).
     var consentNoted = false
+    /// Ordre du jour de la réunion en cours, avec les repères de début et de fin de chaque point.
+    private(set) var agenda = Agenda()
+    /// Point en cours (égal au nombre de points quand tout a été vu).
+    private(set) var agendaIndex = 0
+    /// Point dont on semble parler, proposé à l'utilisateur (suivi automatique).
+    private(set) var agendaSuggestion: Int?
+    private var dismissedSuggestion: (index: Int, at: Date)?
+    private var preparedID: UUID?
     private var safetyWriters: [SafetyAudioWriter] = []
     private var safetyFiles: [(String, URL)] = []
     /// Affiche l'écran de préparation (participants, vidéo de l'écran) avant de démarrer.
@@ -85,7 +93,7 @@ final class RecordingController {
 
     func start(title: String = "", attendees: String = "", calendarEventID: String = "", language: MeetingLanguage? = nil,
                participants: [Participant] = [], recordScreen: Bool = false,
-               captureSystemAudio: Bool? = nil) async {
+               captureSystemAudio: Bool? = nil, agenda: Agenda = Agenda(), preparedID: UUID? = nil) async {
         guard phase == .idle else { return }
         if DictationController.shared.isRecording { await DictationController.shared.stop() }
         phase = .starting
@@ -105,6 +113,20 @@ final class RecordingController {
             attendees = CalendarService.attendees(of: event)
             calendarEventID = event.eventIdentifier ?? ""
         }
+        // Réunion préparée à l'avance pour cet événement : son ordre du jour et ses participants.
+        var agenda = agenda, participants = participants, preparedID = preparedID
+        if agenda.isEmpty, let prepared = AgendaStore.prepared(forEvent: calendarEventID, ModelStore.shared.mainContext) {
+            agenda = prepared.agenda
+            if participants.isEmpty { participants = prepared.participants }
+            if title.isEmpty { title = prepared.title }
+            preparedID = prepared.id
+        }
+        self.preparedID = preparedID
+        self.agenda = agenda
+        agendaIndex = 0
+        agendaSuggestion = nil
+        dismissedSuggestion = nil
+        if !self.agenda.isEmpty { self.agenda.items[0].start = 0 }
         self.title = title
         self.attendees = attendees
         self.calendarEventID = calendarEventID
@@ -380,6 +402,16 @@ final class RecordingController {
         #endif
         meeting.participants = participants
         if participants.isEmpty { meeting.attendees = attendees }
+        if !agenda.isEmpty {
+            var finished = agenda
+            if finished.items.indices.contains(agendaIndex) { finished.items[agendaIndex].end = duration }
+            meeting.agenda = finished
+            if meeting.category == .memo { meeting.category = .meeting }
+        }
+        if let preparedID,
+           let prepared = try? context.fetch(FetchDescriptor<PreparedMeeting>(predicate: #Predicate { $0.id == preparedID })).first {
+            prepared.usedAt = Date()
+        }
         let provisional = liveSegments.sorted { $0.start < $1.start }
         meeting.segments = provisional
         meeting.status = .processing
@@ -452,6 +484,65 @@ final class RecordingController {
         category = nil
         isRecordingScreen = false
         consentNoted = false
+        agenda = Agenda()
+        agendaIndex = 0
+        agendaSuggestion = nil
+        preparedID = nil
+    }
+
+    // MARK: - Ordre du jour
+
+    /// Passe à un point de l'ordre du jour : repère horodaté dans l'enregistrement.
+    func goToAgendaItem(_ index: Int) {
+        guard isRecording, agenda.items.indices.contains(index), index != agendaIndex else { return }
+        let t = elapsed()
+        if agenda.items.indices.contains(agendaIndex) { agenda.items[agendaIndex].end = t }
+        if agenda.items[index].start == nil { agenda.items[index].start = t }
+        agenda.items[index].end = nil
+        agendaIndex = index
+        agendaSuggestion = nil
+        Haptics.tap()
+    }
+
+    func nextAgendaItem() {
+        guard isRecording, !agenda.isEmpty else { return }
+        if agendaIndex + 1 < agenda.items.count {
+            goToAgendaItem(agendaIndex + 1)
+        } else if agenda.items.indices.contains(agendaIndex) {
+            agenda.items[agendaIndex].end = elapsed()
+            agendaIndex = agenda.items.count   // tous les points ont été vus
+            agendaSuggestion = nil
+            Haptics.tap()
+        }
+    }
+
+    /// Ajoute un point en cours de réunion (sujet imprévu).
+    func addAgendaItem(_ title: String) {
+        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        agenda.items.append(AgendaItem(title: clean))
+    }
+
+    /// Temps passé sur le point en cours.
+    func agendaItemElapsed(at date: Date = Date()) -> Double {
+        guard agenda.items.indices.contains(agendaIndex), let start = agenda.items[agendaIndex].start else { return 0 }
+        return max(0, elapsed(at: date) - start)
+    }
+
+    /// Suivi automatique : compare les 45 dernières secondes de parole aux points de l'ordre du jour.
+    func updateAgendaSuggestion() {
+        guard isRecording, agenda.items.count > 1 else { return }
+        let now = elapsed()
+        let recent = liveSegments.filter { $0.start >= now - 45 }.map(\.text).joined(separator: " ")
+        let current = min(agendaIndex, agenda.items.count - 1)
+        guard let index = AgendaTracker.suggestion(recentText: recent, items: agenda.items, current: current) else { return }
+        if let dismissed = dismissedSuggestion, dismissed.index == index, Date().timeIntervalSince(dismissed.at) < 180 { return }
+        agendaSuggestion = index
+    }
+
+    func dismissAgendaSuggestion() {
+        if let agendaSuggestion { dismissedSuggestion = (agendaSuggestion, Date()) }
+        agendaSuggestion = nil
     }
 
     static func defaultTitle(for date: Date) -> String {
@@ -613,7 +704,7 @@ enum MeetingProcessor {
                                                     outputLanguage: chosen?.language ?? AppSettings.summaryLanguage,
                                                     recordedAt: meeting.createdAt,
                                                     folderNames: folders.map(\.name),
-                                                    instructions: chosen?.promptAddition ?? "")
+                                                    instructions: (chosen?.promptAddition ?? "") + agendaHint(meeting))
         meeting.summary = result.summary
         meeting.keyPoints = result.keyPoints
         meeting.aiEngine = Summarizer.engineName
@@ -644,6 +735,11 @@ enum MeetingProcessor {
             await addReminders(for: meeting)
         }
 
+        // Ordre du jour : compte rendu et statut de chaque point (sans bloquer le reste en cas d'échec).
+        if !meeting.agenda.isEmpty {
+            do { try await AgendaAI.writeReports(meeting) } catch { print("Résumo : compte rendu par point impossible : \(error)") }
+        }
+
         // Sources : chaque point clé renvoie au passage de l'audio d'où il vient.
         KeyPointSources.compute(for: meeting)
         // Projet principal (Memora, Résumo…), en réutilisant les noms déjà connus.
@@ -657,6 +753,13 @@ enum MeetingProcessor {
         await SiriBridge.reindex()
         // Grand widget « Tâches ».
         WidgetSync.publish((try? context.fetch(FetchDescriptor<Meeting>(predicate: #Predicate { $0.deletedAt == nil }, sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? [])
+    }
+
+    /// Consigne ajoutée au résumé quand la réunion suivait un ordre du jour.
+    private static func agendaHint(_ meeting: Meeting) -> String {
+        let agenda = meeting.agenda
+        guard !agenda.isEmpty else { return "" }
+        return "\nLa réunion suivait cet ordre du jour :\n\(agenda.numberedText)\nSuis ces points dans le résumé et les points clés."
     }
 
     /// Crée un rappel Apple pour chaque tâche datée qui n'en a pas encore.

@@ -157,7 +157,7 @@ struct ResumoTests {
 @Test func backupRoundTripRestoresEverything() throws {
     let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
     // Les conteneurs doivent rester en vie tant que leurs contextes servent.
-    let sourceContainer = try ModelContainer(for: Meeting.self, Folder.self, configurations: config)
+    let sourceContainer = try ModelContainer(for: Meeting.self, Folder.self, PreparedMeeting.self, configurations: config)
     let source = sourceContainer.mainContext
     let folder = Folder(name: "Travail")
     source.insert(folder)
@@ -173,7 +173,7 @@ struct ResumoTests {
     let sealed = try BackupCrypto.encrypt(backup.jsonData, password: "motdepasse1")
     let file = try BackupImporter.decode(sealed, password: "motdepasse1")
 
-    let targetContainer = try ModelContainer(for: Meeting.self, Folder.self,
+    let targetContainer = try ModelContainer(for: Meeting.self, Folder.self, PreparedMeeting.self,
                                              configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
     let target = targetContainer.mainContext
     let result = try BackupImporter.restore(file, context: target)
@@ -186,4 +186,43 @@ struct ResumoTests {
     // Deuxième restauration : rien n'est dupliqué.
     #expect(try BackupImporter.restore(file, context: target).skipped == 1)
     #expect(try target.fetchCount(FetchDescriptor<Meeting>()) == 1)
+}
+
+// MARK: - Ordre du jour
+
+@Test func agendaParserReadsBulletsNumbersAndDurations() {
+    let text = """
+    Ordre du jour
+    1. Budget 2027 (15 min)
+    2) Recrutement – 10 mn
+    • Point chantier
+    9h30 - 9h50 : Questions diverses
+    """
+    let items = AgendaParser.parse(text)
+    #expect(items.map(\.title) == ["Budget 2027", "Recrutement", "Point chantier", "Questions diverses"])
+    #expect(items.map(\.minutes) == [15, 10, 0, 20])
+}
+
+@Test func agendaTrackerSuggestsTheSpokenPoint() {
+    let items = [AgendaItem(title: "Budget annuel"), AgendaItem(title: "Recrutement du commercial"), AgendaItem(title: "Planning des congés")]
+    let spoken = "Bon, parlons du recrutement : le commercial arrive en mars"
+    #expect(AgendaTracker.suggestion(recentText: spoken, items: items, current: 0) == 1)
+    #expect(AgendaTracker.suggestion(recentText: "on continue sur le budget annuel", items: items, current: 0) == nil)
+}
+
+@Test func agendaReportsAreParsed() {
+    let answer = """
+    ### 1
+    Statut : traité
+    - Budget validé
+    ### 2
+    Statut : non traité
+    """
+    let blocks = AgendaAI.headedBlocks(answer)
+    #expect(blocks.count == 2)
+    #expect(AgendaAI.parseReport(blocks[0].1).coverage == .covered)
+    #expect(AgendaAI.parseReport(blocks[1].1).coverage == .missed)
+    #expect(AgendaAI.numberedBlocks("1. Revoir le devis\n2. Demander le planning").map(\.0) == [0, 1])
+    // Les anciennes notes (sans champ) restent lisibles.
+    #expect(Agenda.from(json: #"{"items":[{"title":"A"}]}"#).items.first?.coverage == .unknown)
 }

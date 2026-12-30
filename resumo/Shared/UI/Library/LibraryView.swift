@@ -87,6 +87,11 @@ struct LibraryView: View {
             }
             .buttonStyle(.plain)
             Divider().padding(.leading, 64)
+            NavigationLink { PreparedMeetingsView() } label: {
+                CollectionRow(symbol: "list.number", color: .indigo, title: "Réunions préparées", count: 0)
+            }
+            .buttonStyle(.plain)
+            Divider().padding(.leading, 64)
             NavigationLink { DecisionsView() } label: {
                 CollectionRow(symbol: "checkmark.seal.fill", color: .green, title: "Décisions",
                               count: notes.reduce(0) { $0 + $1.decisions.count })
