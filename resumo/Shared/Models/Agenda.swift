@@ -243,7 +243,7 @@ enum AgendaParser {
         // ce qui ne dépend pas de l'ordre de lecture des colonnes.
         // Le bloc d'horaires remonté ne compte que s'il ressemble à une colonne (3 horaires ou plus) :
         // un horaire isolé de l'en-tête (« à 10h30 (60 min) ») n'en fait pas partie.
-        let tableFirst = columnMode ? tableStart : max(0, heads[0].line - 1)
+        let tableFirst = columnMode ? tableStart : max(0, heads[0].line - 2)
         let table = Array(lines[tableFirst...]).filter(isTimeOnly)
         let durations = table.compactMap { line -> Int? in
             let d = duration(in: [line]); return d > 0 && firstMatch(rangePattern, in: line) == nil ? d : nil
