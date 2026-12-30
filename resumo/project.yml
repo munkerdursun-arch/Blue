@@ -69,6 +69,7 @@ targets:
       properties:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
         CFBundleDisplayName: Résumo
         CFBundleDevelopmentRegion: fr
         AppGroupID: $(APP_GROUP_ID)
@@ -106,6 +107,7 @@ targets:
       properties:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
         CFBundleDisplayName: Résumo
         CFBundleDevelopmentRegion: fr
         AppGroupID: $(APP_GROUP_ID)
@@ -130,6 +132,7 @@ targets:
       properties:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
         CFBundleDisplayName: Résumo
         CFBundleDevelopmentRegion: fr
         WKApplication: true
@@ -160,6 +163,7 @@ targets:
       properties:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
         CFBundleName: Résumo
         CFBundleDisplayName: Résumo
         CFBundleDevelopmentRegion: fr
