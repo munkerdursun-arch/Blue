@@ -281,6 +281,7 @@ struct ResumoTests {
     #expect(file.notes.first?.full?.folderID == "")
 }
 
+@MainActor
 @Test func spokenTextHasNoMarkdown() {
     #expect(SpeechReader.plain("## Titre\n**Gras** et _italique_") == " Titre\nGras et italique")
 }
