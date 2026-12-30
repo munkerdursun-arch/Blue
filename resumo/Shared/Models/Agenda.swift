@@ -206,13 +206,20 @@ enum AgendaParser {
             title = cleanTitle(stripDurations(title))
             if minutes > 240 { minutes = 0 }
 
-            let details = body.filter { !isTimeOnly($0) && !isBoilerplate($0) }
+            // Une ligne à puce ou qui commence par un horaire (« • Divers », « 9h30 - 9h50 : Questions »)
+            // est un point à part entière, pas un détail.
+            let separate = body.filter { isStandaloneItem($0) }
+            let details = body.filter { !isTimeOnly($0) && !isBoilerplate($0) && !isStandaloneItem($0) }
                 .joined(separator: " ")
                 .replacingOccurrences(of: "  ", with: " ")
             var item = AgendaItem(title: String(title.prefix(160)), minutes: minutes)
             item.details = String(details.prefix(500))
             items.append(item)
             starts.append(clock(in: before + [head.title]))
+            for extra in lineByLine(separate) {
+                items.append(extra)
+                starts.append(nil)
+            }
         }
         // Sans durée écrite, l'écart entre deux horaires de début en tient lieu.
         for i in items.indices where items[i].minutes == 0 {
@@ -306,6 +313,11 @@ enum AgendaParser {
         }
         guard rest.count < line.count else { return false }
         return !hasWord(rest)
+    }
+
+    private static func isStandaloneItem(_ line: String) -> Bool {
+        guard hasWord(line), !isTimeOnly(line) else { return false }
+        return firstMatch(#"^\s*[-–—•*·▪►✓]"#, in: line) != nil || firstMatch("^\\s*" + rangePattern, in: line) != nil
     }
 
     /// Au moins un vrai mot (3 lettres d'affilée), pas seulement « à » ou « h ».
