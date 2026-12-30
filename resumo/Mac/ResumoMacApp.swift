@@ -44,6 +44,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
     private var dictationHotkey: GlobalHotkey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        CloudKitSchemaSetup.runIfRequested()
         AppSettings.registerDefaults()
         NotificationService.shared.setUp()
         NSApp.registerForRemoteNotifications()   // synchro CloudKit rapide
