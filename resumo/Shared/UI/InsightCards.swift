@@ -385,45 +385,7 @@ struct FlashcardsView: View {
     }
 }
 
-// MARK: - Lecture à voix haute (bonus)
-
-@MainActor
-@Observable
-final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate {
-    static let shared = SpeechReader()
-    private let synth = AVSpeechSynthesizer()
-    private(set) var isSpeaking = false
-
-    override init() {
-        super.init()
-        synth.delegate = self
-    }
-
-    func toggle(_ text: String, language: String) {
-        if synth.isSpeaking {
-            synth.stopSpeaking(at: .immediate)
-            isSpeaking = false
-            return
-        }
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: language)
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
-        #if os(iOS)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-        try? AVAudioSession.sharedInstance().setActive(true)
-        #endif
-        synth.speak(utterance)
-        isSpeaking = true
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.isSpeaking = false }
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.isSpeaking = false }
-    }
-}
+// MARK: - Lecture à voix haute : voir SpeechReader (Services/Extras7.swift)
 
 // MARK: - Recherche dans une note (bonus)
 

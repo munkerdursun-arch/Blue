@@ -936,7 +936,6 @@ struct NoteDetailView: View {
                 Button { showRecap = true } label: { Label("Envoyer le compte rendu aux participants", systemImage: "envelope") }
                 Button { showShareNote = true } label: { Label("Envoyer la note à un proche (Résumo)", systemImage: "person.2.wave.2") }
                 Button { showMindMap = true } label: { Label("Carte mentale", systemImage: "point.3.connected.trianglepath.dotted") }
-                ListenButton(text: meeting.summary, id: "note-\(meeting.id)")
                 Button { showFollowUp = true } label: { Label("Planifier la réunion de suivi", systemImage: "calendar.badge.plus") }
                 Button { clipStart = player.currentTime } label: { Label("Créer un extrait à partager", systemImage: "film") }
                     .disabled(meeting.micAudio == nil && meeting.systemAudio == nil)

@@ -243,6 +243,14 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate {
         speakingID = nil
     }
 
+    // Utilisé par le bouton « Lire le résumé » de la note.
+    var isSpeaking: Bool { speakingID != nil }
+
+    func toggle(_ text: String, language: String) {
+        if isSpeaking { stop(); return }
+        toggle(text, id: "summary", language: MeetingLanguage(rawValue: language) ?? .french)
+    }
+
     /// Retire la mise en forme Markdown pour une lecture naturelle.
     static func plain(_ text: String) -> String {
         text.replacingOccurrences(of: #"[#*_`>]+"#, with: "", options: .regularExpression)
