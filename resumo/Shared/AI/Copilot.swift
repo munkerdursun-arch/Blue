@@ -251,6 +251,7 @@ enum CommitmentLoop {
         }
     }
 
+    @MainActor
     static func email(for owner: String) -> String? {
         AppSettings.contactEmails.first { PeopleIndex.matches($0.key, owner) }?.value
     }

@@ -288,6 +288,7 @@ struct ResumoTests {
 
 // MARK: - Lot 8
 
+@MainActor
 @Test func copilotRecognizesQuestionsAndUnownedTasks() {
     #expect(LiveCopilot.isQuestion("Combien coûtait le devis du traiteur ?"))
     #expect(LiveCopilot.isQuestion("On en est où sur le recrutement du commercial"))
