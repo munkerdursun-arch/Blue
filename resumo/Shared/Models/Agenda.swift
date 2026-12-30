@@ -185,6 +185,7 @@ enum AgendaParser {
 
         var items: [AgendaItem] = []
         var starts: [Int?] = []
+        var headIndex: [Int] = []   // position de chaque point numéroté dans `items`
         for (k, head) in heads.enumerated() {
             let blockEnd = k + 1 < heads.count ? heads[k + 1].line : lines.count
             // Horaire et durée de ce point : sur sa ligne, juste avant (colonne « Horaire ») ou dans son bloc.
@@ -214,12 +215,39 @@ enum AgendaParser {
                 .replacingOccurrences(of: "  ", with: " ")
             var item = AgendaItem(title: String(title.prefix(160)), minutes: minutes)
             item.details = String(details.prefix(500))
+            headIndex.append(items.count)
             items.append(item)
             starts.append(clock(in: before + [head.title]))
             for extra in lineByLine(separate) {
                 items.append(extra)
                 starts.append(nil)
             }
+        }
+        // Colonne « Horaire » : selon le PDF, ses cellules sont lues avant, après ou loin du titre.
+        // Quand il y a exactement une durée (ou un horaire) par point, on les associe dans l'ordre,
+        // ce qui ne dépend pas de l'ordre de lecture des colonnes.
+        let table = Array(lines[max(0, heads[0].line - 3)...]).filter(isTimeOnly)
+        let durations = table.compactMap { line -> Int? in
+            let d = duration(in: [line]); return d > 0 && firstMatch(rangePattern, in: line) == nil ? d : nil
+        }
+        let clocks = table.compactMap { line -> Int? in
+            firstMatch(minutesPattern, in: line) == nil ? clock(in: [line]) : nil
+        }
+        if durations.count == heads.count {
+            for (k, i) in headIndex.enumerated() { items[i].minutes = durations[k] }
+            return items
+        }
+        if clocks.count >= heads.count, zip(clocks, clocks.dropFirst()).allSatisfy({ $0 < $1 }) {
+            for (k, i) in headIndex.enumerated() {
+                starts[i] = clocks[k]
+                items[i].minutes = 0
+            }
+            for (k, i) in headIndex.enumerated() where k + 1 < clocks.count {
+                let diff = clocks[k + 1] - clocks[k]
+                if diff > 0 && diff <= 240 { items[i].minutes = diff }
+            }
+            if let last = headIndex.last, items[last].minutes == 0, let d = durations.last { items[last].minutes = d }
+            return items
         }
         // Sans durée écrite, l'écart entre deux horaires de début en tient lieu.
         for i in items.indices where items[i].minutes == 0 {

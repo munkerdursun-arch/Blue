@@ -373,3 +373,33 @@ struct ResumoTests {
     #expect(simple.map(\.title) == ["Budget", "Date de livraison"])
     #expect(simple.map(\.minutes) == [15, 0])
 }
+
+@Test func agendaParserMatchesTimeColumnReadAfterTitles() {
+    // Certains PDF rendent la colonne « Horaire » après le reste de la ligne, voire à la fin du tableau.
+    let after = """
+    1. Tour de table & bilan des urgences atelier
+    Point rapide sur les pièces prioritaires.
+    09h30
+    (5 min)
+    2. Revue des références (Datums) & alignement
+    Validation des faces d'appui.
+    09h35
+    (15 min)
+    3. Stratégie de palpage & sécurité outillage
+    Vérification des dégagements.
+    09h50
+    (20 min)
+    """
+    #expect(AgendaParser.parse(after).map(\.minutes) == [5, 15, 20])
+
+    let columns = """
+    1. Tour de table
+    2. Revue des références
+    3. Stratégie de palpage
+    09h30
+    09h35
+    09h50
+    10h05
+    """
+    #expect(AgendaParser.parse(columns).map(\.minutes) == [5, 15, 15])
+}
