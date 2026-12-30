@@ -12,6 +12,8 @@ struct AgendaItem: Codable, Hashable, Identifiable, Sendable {
     var minutes: Int = 0
     /// Préparation proposée par l'IA (rappels, questions à poser).
     var prep: String = ""
+    /// Détails repris du document importé (description, intervenant, attendu).
+    var details: String = ""
     /// Début et fin du point dans l'enregistrement, en secondes (repères « Point suivant »).
     var start: Double? = nil
     var end: Double? = nil
@@ -33,6 +35,7 @@ struct AgendaItem: Codable, Hashable, Identifiable, Sendable {
         title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
         minutes = try c.decodeIfPresent(Int.self, forKey: .minutes) ?? 0
         prep = try c.decodeIfPresent(String.self, forKey: .prep) ?? ""
+        details = try c.decodeIfPresent(String.self, forKey: .details) ?? ""
         start = try c.decodeIfPresent(Double.self, forKey: .start)
         end = try c.decodeIfPresent(Double.self, forKey: .end)
         report = try c.decodeIfPresent(String.self, forKey: .report) ?? ""
@@ -48,7 +51,9 @@ struct AgendaItem: Codable, Hashable, Identifiable, Sendable {
 
     /// Copie vierge (pour un modèle ou un report) : sans repères ni compte rendu.
     func fresh(carried: Bool = false) -> AgendaItem {
-        AgendaItem(title: title, minutes: minutes, carried: carried)
+        var item = AgendaItem(title: title, minutes: minutes, carried: carried)
+        item.details = details
+        return item
     }
 }
 
@@ -152,49 +157,180 @@ final class PreparedMeeting {
 /// Transforme un texte libre (copié d'un e-mail, d'un document, lu sur une photo)
 /// en points d'ordre du jour, sans IA : puces, numéros et durées sont reconnus.
 enum AgendaParser {
+    /// Points d'un texte collé ou d'un document importé.
+    /// Deux lectures : un document structuré (points numérotés 1., 2., 3.… avec horaires,
+    /// description, intervenant) est lu point par point ; sinon, un point par ligne.
     static func parse(_ text: String) -> [AgendaItem] {
-        var items: [AgendaItem] = []
-        for raw in text.components(separatedBy: .newlines) {
-            var line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard line.count >= 2 else { continue }
-            let lower = line.lowercased()
-            if ["ordre du jour", "agenda", "gündem", "points à aborder"].contains(where: { lower.hasPrefix($0) })
-                && line.count < 30 { continue }
+        let lines = text.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\u{00A0}", with: " ") }
+            .filter { !$0.isEmpty }
+        if let structured = numbered(lines) { return structured }
+        return lineByLine(lines)
+    }
 
-            // Plage horaire « 9h00 - 9h15 » ou « 09:00–09:20 » : la durée en est tirée.
-            var minutes = 0
-            if let range = firstMatch(#"(\d{1,2})\s*[h:]\s*(\d{2})?\s*[-–à]\s*(\d{1,2})\s*[h:]\s*(\d{2})?"#, in: line) {
-                let h1 = Int(range.groups[0]) ?? 0, m1 = Int(range.groups[1]) ?? 0
-                let h2 = Int(range.groups[2]) ?? 0, m2 = Int(range.groups[3]) ?? 0
-                let diff = (h2 * 60 + m2) - (h1 * 60 + m1)
-                if diff > 0 && diff < 600 { minutes = diff }
-                line = line.replacingCharacters(in: range.range, with: " ")
+    // MARK: Document structuré
+
+    private static let numberedPattern = #"^\s*(\d{1,2})\s*[.)]\s+(\S.*)$"#
+
+    private static func numbered(_ lines: [String]) -> [AgendaItem]? {
+        // Lignes « 1. Titre », « 2) Titre »… dans l'ordre 1, 2, 3 (les autres numéros sont ignorés).
+        var heads: [(line: Int, title: String)] = []
+        for (i, line) in lines.enumerated() {
+            guard let m = firstMatch(numberedPattern, in: line), let n = Int(m.groups[0]),
+                  n == heads.count + 1, m.groups[1].rangeOfCharacter(from: .letters) != nil,
+                  !isTimeOnly(m.groups[1]) else { continue }
+            heads.append((i, m.groups[1]))
+        }
+        guard heads.count >= 2 else { return nil }
+
+        var items: [AgendaItem] = []
+        var starts: [Int?] = []
+        for (k, head) in heads.enumerated() {
+            let blockEnd = k + 1 < heads.count ? heads[k + 1].line : lines.count
+            // Horaire et durée de ce point : sur sa ligne, juste avant (colonne « Horaire ») ou dans son bloc.
+            let previousEnd = k > 0 ? heads[k - 1].line + 1 : 0
+            let before = Array(lines[max(previousEnd, head.line - 3)..<head.line]).filter(isTimeOnly)
+            var body = Array(lines[(head.line + 1)..<blockEnd])
+            // Les lignes d'horaire du point suivant, en fin de bloc, ne sont pas des détails.
+            while let last = body.last, isTimeOnly(last), k + 1 < heads.count { body.removeLast() }
+
+            var title = head.title
+            // Titre coupé sur deux lignes : la ligne suivante, courte et sans point final, le complète.
+            if let next = body.first, !isTimeOnly(next), next.split(separator: " ").count <= 3,
+               !next.hasSuffix("."), !title.hasSuffix("."), title.count > 25,
+               next.first.map({ $0.isUppercase }) == true {
+                title += " " + next
+                body.removeFirst()
             }
-            // Durée « (15 min) », « - 10 mn », « 20' », « 1 h 30 ».
-            if minutes == 0, let match = firstMatch(#"\(?\s*(\d{1,3})\s*(?:min(?:utes?)?|mn|dk|')\s*\)?"#, in: line) {
-                minutes = Int(match.groups[0]) ?? 0
-                line = line.replacingCharacters(in: match.range, with: " ")
-            } else if minutes == 0, let match = firstMatch(#"\(?\s*(\d)\s*h\s*(\d{2})?\s*\)?(?=\s|$|\))"#, in: line) {
-                minutes = (Int(match.groups[0]) ?? 0) * 60 + (Int(match.groups[1]) ?? 0)
-                line = line.replacingCharacters(in: match.range, with: " ")
-            }
-            // Puces et numéros en tête : « - », « • », « 1. », « 2) », « a) », « IV. ».
-            if let bullet = firstMatch(#"^\s*(?:[-–—•*·▪►✓]+|\d{1,2}\s*[.)\-:]|[a-zA-Z]\s*[.)]|[IVXivx]{1,4}\s*[.)])\s*"#, in: line) {
-                line = line.replacingCharacters(in: bullet.range, with: "")
-            }
-            line = line.trimmingCharacters(in: CharacterSet(charactersIn: " -–—:;,.\t"))
+            var minutes = duration(in: [title] + before + body.filter(isTimeOnly))
+            title = cleanTitle(stripDurations(title))
+            if minutes > 240 { minutes = 0 }
+
+            let details = body.filter { !isTimeOnly($0) && !isBoilerplate($0) }
+                .joined(separator: " ")
                 .replacingOccurrences(of: "  ", with: " ")
-            guard line.count >= 2, line.rangeOfCharacter(from: .letters) != nil else { continue }
-            items.append(AgendaItem(title: String(line.prefix(160)), minutes: min(minutes, 480)))
+            var item = AgendaItem(title: String(title.prefix(160)), minutes: minutes)
+            item.details = String(details.prefix(500))
+            items.append(item)
+            starts.append(clock(in: before + [head.title]))
+        }
+        // Sans durée écrite, l'écart entre deux horaires de début en tient lieu.
+        for i in items.indices where items[i].minutes == 0 {
+            if i + 1 < starts.count, let a = starts[i], let b = starts[i + 1], b > a, b - a <= 240 {
+                items[i].minutes = b - a
+            }
+        }
+        return items
+    }
+
+    // MARK: Un point par ligne
+
+    private static func lineByLine(_ lines: [String]) -> [AgendaItem] {
+        var items: [AgendaItem] = []
+        var pending = 0   // durée seule sur une ligne : elle va au point suivant
+        for raw in lines {
+            guard !isBoilerplate(raw) else { continue }
+            if isTimeOnly(raw) {
+                let d = duration(in: [raw])
+                if d > 0 { pending = d }
+                continue
+            }
+            var line = raw
+            var minutes = duration(in: [line])
+            line = stripDurations(line)
+            if minutes == 0 { minutes = pending }
+            pending = 0
+            line = cleanTitle(line)
+            guard hasWord(line) else { continue }
+            items.append(AgendaItem(title: String(line.prefix(160)), minutes: minutes > 240 ? 0 : minutes))
             if items.count == 30 { break }
         }
         return items
     }
 
+    // MARK: Outils
+
+    private static let rangePattern = #"(\d{1,2})\s*[h:]\s*(\d{2})?\s*(?:-|–|—|à|a)\s*(\d{1,2})\s*[h:]\s*(\d{2})?"#
+    private static let minutesPattern = #"\(?\s*(\d{1,3})\s*(?:min(?:utes?)?|mn|dk|')\s*\)?"#
+    private static let hoursPattern = #"\(\s*(\d)\s*h\s*(\d{2})?\s*\)"#
+    private static let clockPattern = #"\b(\d{1,2})\s*[h:]\s*(\d{2})\b"#
+
+    /// Durée en minutes : « 15 min », « (1 h 30) » ou plage « 9h00 - 9h20 ».
+    static func duration(in lines: [String]) -> Int {
+        for line in lines {
+            if let m = firstMatch(minutesPattern, in: line), let v = Int(m.groups[0]), v > 0 { return v }
+            if let m = firstMatch(hoursPattern, in: line) {
+                return (Int(m.groups[0]) ?? 0) * 60 + (Int(m.groups[1]) ?? 0)
+            }
+            if let m = firstMatch(rangePattern, in: line) {
+                let diff = ((Int(m.groups[2]) ?? 0) * 60 + (Int(m.groups[3]) ?? 0)) - ((Int(m.groups[0]) ?? 0) * 60 + (Int(m.groups[1]) ?? 0))
+                if diff > 0 && diff <= 240 { return diff }
+            }
+        }
+        return 0
+    }
+
+    /// Heure de début (minutes depuis minuit) : « 09h30 », « 9:30 ».
+    private static func clock(in lines: [String]) -> Int? {
+        for line in lines {
+            if let m = firstMatch(clockPattern, in: line), let h = Int(m.groups[0]), let mn = Int(m.groups[1]), h < 24 {
+                return h * 60 + mn
+            }
+        }
+        return nil
+    }
+
+    private static func stripDurations(_ text: String) -> String {
+        var line = text
+        for pattern in [rangePattern, minutesPattern, hoursPattern] {
+            if let m = firstMatch(pattern, in: line) { line = line.replacingCharacters(in: m.range, with: " ") }
+        }
+        return line
+    }
+
+    /// Retire puces et numéros en tête : « - », « • », « 1. », « 2) », « a) », « IV. ».
+    private static func cleanTitle(_ text: String) -> String {
+        var line = text
+        if let bullet = firstMatch(#"^\s*(?:[-–—•*·▪►✓]+|\d{1,2}\s*[.)\-:]|[a-zA-Z]\s*[.)]|[IVXivx]{1,4}\s*[.)])\s*"#, in: line) {
+            line = line.replacingCharacters(in: bullet.range, with: "")
+        }
+        return line.trimmingCharacters(in: CharacterSet(charactersIn: " -–—:;,.\t"))
+            .replacingOccurrences(of: "  ", with: " ")
+    }
+
+    /// Ligne qui ne contient qu'un horaire ou une durée : « 09h30 », « (15 min) », « 9h00 - 9h20 ».
+    static func isTimeOnly(_ line: String) -> Bool {
+        var rest = line
+        for pattern in [rangePattern, minutesPattern, hoursPattern, clockPattern, clockPattern] {
+            if let m = firstMatch(pattern, in: rest) { rest = rest.replacingCharacters(in: m.range, with: " ") }
+        }
+        guard rest.count < line.count else { return false }
+        return !hasWord(rest)
+    }
+
+    /// Au moins un vrai mot (3 lettres d'affilée), pas seulement « à » ou « h ».
+    private static func hasWord(_ text: String) -> Bool {
+        firstMatch(#"\p{L}{3,}"#, in: text) != nil
+    }
+
+    /// En-têtes et pieds de page d'un document : date, lieu, référence, « Page 1 of 2 », titres de colonnes…
+    private static let headerPrefixes = ["ordre du jour", "agenda", "gündem", "points à aborder", "référence dossier",
+                                         "document de travail", "durée totale"]
+    /// Champs d'en-tête suivis d'une valeur (« Lieu : Salle B », « Date & Horaire Jeudi… ») ; « Date de livraison » reste un point.
+    private static let fieldPattern = #"^(?i:date|horaires?|heure|lieu|salle|r[ée]f[ée]rence|r[ée]f\.|animateur|anim[ée] par|r[ée]dig[ée] par|participants|invit[ée]s|destinataires|diffusion|objet|version|tarih|saat|yer|kat[ıi]l[ıi]mc[ıi]lar|location|attendees|time)\b\s*(?:[:&/–—-]|\s+\p{Lu}|\s+\d)"#
+
+    static func isBoilerplate(_ line: String) -> Bool {
+        let lower = line.lowercased()
+        if firstMatch(#"^page\s+\d+\s*(?:/|of|sur|de)\s*\d+$"#, in: lower) != nil { return true }
+        if lower.contains("horaire") && lower.contains("point") && line.count < 90 { return true }   // en-tête du tableau
+        if headerPrefixes.contains(where: { lower.hasPrefix($0) }) && line.count < 90 { return true }
+        return line.count < 120 && firstMatch(fieldPattern, in: line, caseSensitive: true) != nil
+    }
+
     private struct Match { let range: Range<String.Index>; let groups: [String] }
 
-    private static func firstMatch(_ pattern: String, in text: String) -> Match? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+    private static func firstMatch(_ pattern: String, in text: String, caseSensitive: Bool = false) -> Match? {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: caseSensitive ? [] : [.caseInsensitive]),
               let m = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let range = Range(m.range, in: text) else { return nil }
         var groups: [String] = []

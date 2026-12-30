@@ -318,3 +318,58 @@ struct ResumoTests {
     #expect(old.actionItems.first?.done == true)
     #expect(CommitmentLoop.nudgeText(ActionItem(task: "Envoyer le devis", owner: "Mélissa Martin"), note: old).contains("Mélissa"))
 }
+
+@Test func agendaParserReadsStructuredDocument() {
+    let pdf = """
+    ATELIER MÉCANIQUE & MÉTROLOGIE 3D — DOCUMENT DE TRAVAIL
+    Ordre du Jour : Point Technique Usinage & Contrôle 3D
+    Revue de lancement programme MMT, alignements pièce et trajectoires
+    Date & Horaire Jeudi 14 mai 2026 — 09h30 à 10h30
+    Lieu Salle Méthodes / Poste MMT
+    Référence dossier REV-MET-2026-014 (Test) Animateur Responsable Méthodes
+    Horaire Point abordé & Détails Intervenant Attendu
+    09h30
+    (5 min)
+    1. Tour de table & bilan des urgences atelier
+    Point rapide sur les pièces prioritaires en attente
+    de validation MMT et la disponibilité de la machine
+    de mesure.
+    Chef d'équipe Usinage
+    Planning du jour
+    09h35
+    (15 min)
+    2. Revue des références (Datums) & alignement
+    TouchDMIS
+    Validation des faces d'appui sur le montage.
+    Programmeur MMT
+    Repère PCS figé
+    09h50
+    (15 min)
+    3. Stratégie de palpage & sécurité outillage
+    Vérification des dégagements autour des brides de serrage.
+    Programmeur MMT & Technicien Régleur CN
+    Gamme sécurisée
+    10h05
+    4. Analyse des écarts hors tolérance & dérives
+    Examen des cotes sensibles (perpendicularité, H7/H8).
+    Responsable Qualité & Technicien Régleur CN
+    Plan d'actions
+    Ordre du Jour — Réunion Technique Usinage & Métrologie 3D
+    Page 1 of 2
+    10h20
+    5. Synthèse et prochaines étapes
+    """
+    let items = AgendaParser.parse(pdf)
+    #expect(items.map(\.title) == ["Tour de table & bilan des urgences atelier",
+                                   "Revue des références (Datums) & alignement TouchDMIS",
+                                   "Stratégie de palpage & sécurité outillage",
+                                   "Analyse des écarts hors tolérance & dérives",
+                                   "Synthèse et prochaines étapes"])
+    #expect(items.map(\.minutes) == [5, 15, 15, 15, 0])
+    #expect(items[0].details.contains("Chef d'équipe"))
+    #expect(!items[3].details.contains("Page 1"))
+
+    let simple = AgendaParser.parse("Ordre du jour\n- Budget (15 min)\n• Date de livraison\n09h00\nLieu : salle B\n")
+    #expect(simple.map(\.title) == ["Budget", "Date de livraison"])
+    #expect(simple.map(\.minutes) == [15, 0])
+}

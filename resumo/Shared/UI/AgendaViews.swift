@@ -61,14 +61,23 @@ struct AgendaEditorSections: View {
                                 .help("Repris de la réunion précédente")
                                 .accessibilityLabel("Point repris de la réunion précédente")
                         }
-                        TextField("Point", text: $item.title)
-                        TextField("min", value: $item.minutes, format: .number)
+                        Text("\((agenda.items.firstIndex { $0.id == item.id } ?? 0) + 1).")
+                            .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        TextField("", text: $item.title, prompt: Text("Point"), axis: .vertical)
+                            .labelsHidden()
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        TextField("", value: $item.minutes, format: .number, prompt: Text("0"))
+                            .labelsHidden()
                             .multilineTextAlignment(.trailing)
-                            .frame(width: 44)
+                            .frame(width: 40)
                             #if os(iOS)
                             .keyboardType(.numberPad)
                             #endif
-                        Text("min").font(.caption).foregroundStyle(.secondary)
+                        Text("min").font(.caption).foregroundStyle(.secondary).fixedSize()
+                    }
+                    if !item.details.isEmpty {
+                        Text(item.details).font(.caption).foregroundStyle(.secondary).lineLimit(4)
                     }
                     if !item.prep.isEmpty {
                         Label(item.prep, systemImage: "lightbulb").font(.caption).foregroundStyle(.secondary)
@@ -80,8 +89,13 @@ struct AgendaEditorSections: View {
             }
             .onDelete { agenda.items.remove(atOffsets: $0) }
             .onMove { agenda.items.move(fromOffsets: $0, toOffset: $1) }
+            if agenda.items.count > 1 {
+                Button(role: .destructive) { agenda.items.removeAll() } label: {
+                    Label("Effacer tous les points", systemImage: "trash")
+                }
+            }
             HStack {
-                TextField("Ajouter un point", text: $newItem).onSubmit(addItem)
+                TextField("", text: $newItem, prompt: Text("Ajouter un point")).labelsHidden().onSubmit(addItem)
                 Button(action: addItem) { Image(systemName: "plus.circle.fill") }
                     .buttonStyle(.borderless)
                     .disabled(newItem.trimmingCharacters(in: .whitespaces).isEmpty)
