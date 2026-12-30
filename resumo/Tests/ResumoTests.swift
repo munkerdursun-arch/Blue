@@ -403,3 +403,46 @@ struct ResumoTests {
     """
     #expect(AgendaParser.parse(columns).map(\.minutes) == [5, 15, 15])
 }
+
+@Test func agendaParserReadsPDFColumnByColumn() {
+    // Ordre réel rendu par PDFKit pour un tableau : colonne Horaire, puis Point, puis Intervenant / Attendu.
+    let pdf = """
+    Ordre du Jour : Point Technique Usinage & Contrôle 3D
+    09h30
+    (5 min)
+    09h35
+    (15 min)
+    09h50
+    (15 min)
+    10h05
+    (15 min)
+    Horaire Point abordé & Détails Intervenant Attendu
+    1. Tour de table & bilan des urgences atelier
+    Point rapide sur les pièces prioritaires en attente
+    de mesure.
+    Chef d'équipe Usinage
+    Planning du jour
+    2. Revue des références (Datums) & alignement
+    TouchDMIS
+    Validation des faces d'appui sur le montage.
+    3. Stratégie de palpage & sécurité outillage
+    Vérification des dégagements autour des brides.
+    4. Analyse des écarts hors tolérance & dérives
+    Examen des cotes sensibles (perpendicularité, H7/H8).
+    Programmeur MMT
+    Repère PCS figé
+    Responsable Qualité & Technicien Régleur CN
+    Plan d'actions
+    Page 1 of 2
+    10h20
+    (10 min)
+    5. Décisions, responsabilités & clôture
+    Attribution des actions correctives avec échéances.
+    Responsable Métrologie
+    Compte rendu validé
+    """
+    let items = AgendaParser.parse(pdf)
+    #expect(items.map(\.minutes) == [5, 15, 15, 15, 10])
+    #expect(items[3].details == "Examen des cotes sensibles (perpendicularité, H7/H8).")
+    #expect(items[1].title == "Revue des références (Datums) & alignement TouchDMIS")
+}

@@ -183,6 +183,19 @@ enum AgendaParser {
         }
         guard heads.count >= 2 else { return nil }
 
+        // PDF lu colonne par colonne : toute la colonne « Horaire » arrive avant le premier point.
+        // On remonte ce bloc d'horaires (en sautant l'en-tête du tableau) pour ne rien en perdre.
+        var tableStart = heads[0].line
+        var leadingTimes = 0
+        var j = heads[0].line - 1
+        while j >= 0, isTimeOnly(lines[j]) || isBoilerplate(lines[j]) {
+            if isTimeOnly(lines[j]) { tableStart = j; leadingTimes += 1 }
+            j -= 1
+        }
+        // Dans ce cas, les colonnes « Intervenant » et « Attendu » arrivent groupées, loin de leur ligne :
+        // on ne garde comme détails que la description du point (jusqu'à sa première phrase complète).
+        let columnMode = leadingTimes >= 3
+
         var items: [AgendaItem] = []
         var starts: [Int?] = []
         var headIndex: [Int] = []   // position de chaque point numéroté dans `items`
@@ -210,8 +223,9 @@ enum AgendaParser {
             // Une ligne à puce ou qui commence par un horaire (« • Divers », « 9h30 - 9h50 : Questions »)
             // est un point à part entière, pas un détail.
             let separate = body.filter { isStandaloneItem($0) }
-            let details = body.filter { !isTimeOnly($0) && !isBoilerplate($0) && !isStandaloneItem($0) }
-                .joined(separator: " ")
+            var kept = body.filter { !isTimeOnly($0) && !isBoilerplate($0) && !isStandaloneItem($0) }
+            if columnMode, let end = kept.firstIndex(where: { $0.hasSuffix(".") }) { kept = Array(kept[...end]) }
+            let details = kept.joined(separator: " ")
                 .replacingOccurrences(of: "  ", with: " ")
             var item = AgendaItem(title: String(title.prefix(160)), minutes: minutes)
             item.details = String(details.prefix(500))
@@ -226,7 +240,7 @@ enum AgendaParser {
         // Colonne « Horaire » : selon le PDF, ses cellules sont lues avant, après ou loin du titre.
         // Quand il y a exactement une durée (ou un horaire) par point, on les associe dans l'ordre,
         // ce qui ne dépend pas de l'ordre de lecture des colonnes.
-        let table = Array(lines[max(0, heads[0].line - 3)...]).filter(isTimeOnly)
+        let table = Array(lines[min(tableStart, max(0, heads[0].line - 3))...]).filter(isTimeOnly)
         let durations = table.compactMap { line -> Int? in
             let d = duration(in: [line]); return d > 0 && firstMatch(rangePattern, in: line) == nil ? d : nil
         }
