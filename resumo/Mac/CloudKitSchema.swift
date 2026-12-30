@@ -11,6 +11,11 @@ enum CloudKitSchemaSetup {
 
     static func runIfRequested() {
         guard CommandLine.arguments.contains(argument) else { return }
+        // Hors du fil principal : CloudKit doit pouvoir répondre pendant l'attente.
+        Thread.detachNewThread { run() }
+    }
+
+    private static func run() {
         var log = "Résumo — initialisation du schéma CloudKit \(Date())\n"
         defer {
             try? log.write(toFile: "/tmp/resumo-schema.log", atomically: true, encoding: .utf8)
