@@ -22,6 +22,10 @@ final class WatchBridge: NSObject, WCSessionDelegate {
             context["point"] = point
             context["pointLabel"] = RecordingController.shared.agendaPointLabel ?? ""
         }
+        if let hint = LiveCopilot.shared.latest {
+            context["hint"] = hint.title + " — " + String(hint.detail.prefix(140))
+            context["hintID"] = hint.id.uuidString
+        }
         try? WCSession.default.updateApplicationContext(context)
     }
 

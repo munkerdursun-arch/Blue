@@ -14,6 +14,8 @@ enum PendingAction: String {
     case markMoment
     /// Point suivant de l'ordre du jour (Live Activity).
     case nextAgendaPoint
+    /// Lire le briefing du matin (notification de 7 h 45).
+    case briefing
 
     private static let key = "resumo.pendingAction"
     private static let dateKey = "resumo.pendingActionDate"

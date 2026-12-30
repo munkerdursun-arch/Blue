@@ -285,3 +285,35 @@ struct ResumoTests {
 @Test func spokenTextHasNoMarkdown() {
     #expect(SpeechReader.plain("## Titre\n**Gras** et _italique_") == " Titre\nGras et italique")
 }
+
+// MARK: - Lot 8
+
+@Test func copilotRecognizesQuestionsAndUnownedTasks() {
+    #expect(LiveCopilot.isQuestion("Combien coûtait le devis du traiteur ?"))
+    #expect(LiveCopilot.isQuestion("On en est où sur le recrutement du commercial"))
+    #expect(!LiveCopilot.isQuestion("Je pense que c'est une bonne idée."))
+    #expect(LiveCopilot.isUnownedCommitment("Il faudra refaire la présentation pour le client", people: ["Mélissa"]))
+    #expect(!LiveCopilot.isUnownedCommitment("Il faudra que Mélissa refasse la présentation", people: ["Mélissa"]))
+    #expect(!LiveCopilot.isUnownedCommitment("Je m'en occupe, il faudra refaire la présentation", people: []))
+}
+
+@MainActor
+@Test func copilotAndCommitmentLoopFindPastNotes() throws {
+    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+    let container = try ModelContainer(for: Meeting.self, Folder.self, PreparedMeeting.self, configurations: config)
+    let old = Meeting(title: "Point traiteur", language: .french)
+    old.createdAt = Date().addingTimeInterval(-7 * 86_400)
+    old.decisions = ["Devis du traiteur validé à 4 200 euros"]
+    old.actionItems = [ActionItem(task: "Envoyer le devis signé au traiteur", owner: "Mélissa")]
+    let new = Meeting(title: "Suivi", language: .french)
+    new.segments = [TranscriptSegment(start: 12, end: 15, text: "Le devis signé est envoyé au traiteur, c'est fait.", speaker: "Mélissa")]
+    container.mainContext.insert(old)
+    container.mainContext.insert(new)
+
+    #expect(LiveCopilot.answer(to: "Combien coûtait le devis du traiteur ?", in: [old])?.contains("4 200") == true)
+    let found = CommitmentLoop.completions(in: new, notes: [new, old])
+    #expect(found.map(\.task.task) == ["Envoyer le devis signé au traiteur"])
+    CommitmentLoop.markDone(found[0], context: container.mainContext)
+    #expect(old.actionItems.first?.done == true)
+    #expect(CommitmentLoop.nudgeText(ActionItem(task: "Envoyer le devis", owner: "Mélissa Martin"), note: old).contains("Mélissa"))
+}

@@ -10,6 +10,9 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.dictationLanguage) private var dictationLanguage = MeetingLanguage.french.rawValue
     @AppStorage(SettingsKey.forceWhisper) private var forceWhisper = false
     @AppStorage("airpodsMarker") private var airpodsMarker = false
+    @AppStorage(LiveCopilot.settingKey) private var liveCopilot = true
+    @AppStorage(MorningBriefing.settingKey) private var morningBriefing = false
+    @AppStorage(CommitmentLoop.nudgeKey) private var taskNudges = true
     @AppStorage(SettingsKey.whisperModel) private var whisperModel = WhisperEngine.defaultModel
     @AppStorage(SettingsKey.autoSummarize) private var autoSummarize = true
     @AppStorage(SettingsKey.dictationCleanup) private var dictationCleanup = false
@@ -114,6 +117,7 @@ struct SettingsView: View {
                         }
                     }
                 Toggle("Reconnaître les intervenants (qui parle)", isOn: $identifySpeakers)
+                Toggle("Souffleur pendant les réunions", isOn: $liveCopilot)
                 #if os(iOS)
                 Toggle("Marquer un moment avec les AirPods (expérimental)", isOn: $airpodsMarker)
                 #endif
@@ -151,6 +155,10 @@ struct SettingsView: View {
             Section {
                 Button { showTemplates = true } label: { Label("Mes modèles de résumé", systemImage: "wand.and.stars") }
                 Toggle("« Ta semaine » chaque vendredi à 17 h", isOn: $weeklyReview)
+                Toggle("Briefing du matin à 7 h 45", isOn: $morningBriefing)
+                    .onChange(of: morningBriefing) { _, _ in Task { await CalendarService.shared.scheduleReminders() } }
+                Toggle("Rappels d'échéance et relances des tâches", isOn: $taskNudges)
+                    .onChange(of: taskNudges) { _, _ in Task { await CalendarService.shared.scheduleReminders() } }
             } header: {
                 Text("Modèles et bilans")
             }

@@ -43,6 +43,10 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             await MainActor.run { PendingAction.set(.weekReview) }
             return
         }
+        if kind == "briefing" {
+            await MainActor.run { PendingAction.set(.briefing) }
+            return
+        }
         if kind == "note", let id = (info["noteID"] as? String).flatMap(UUID.init(uuidString:)) {
             await MainActor.run { AppRouter.shared.openNoteID = id }
             return

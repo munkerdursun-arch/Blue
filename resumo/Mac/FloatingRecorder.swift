@@ -65,6 +65,16 @@ struct FloatingRecorderView: View {
                     }
                 }
             }
+            if let hint = LiveCopilot.shared.latest {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label(hint.title, systemImage: hint.kind == .answer ? "lightbulb.fill" : "person.fill.questionmark")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                    Text(hint.detail).font(.caption).lineLimit(3)
+                }
+                .padding(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            }
             Text(lastLine)
                 .font(.callout).foregroundStyle(.secondary)
                 .lineLimit(2)

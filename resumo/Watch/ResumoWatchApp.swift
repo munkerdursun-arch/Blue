@@ -1,6 +1,7 @@
 import AVFoundation
 import SwiftUI
 import WatchConnectivity
+import WatchKit
 
 /// Résumo sur Apple Watch (#4).
 /// - « Enregistrer » : la montre enregistre avec son propre micro, puis envoie l'audio à l'iPhone,
@@ -25,6 +26,9 @@ final class WatchRecorder: NSObject, WCSessionDelegate, AVAudioRecorderDelegate 
     /// Point de l'ordre du jour en cours sur l'iPhone.
     private(set) var point: String?
     private(set) var pointLabel = ""
+    /// Conseil du souffleur (vibration à chaque nouveau conseil).
+    private(set) var hint: String?
+    private var hintID = ""
     private(set) var status = ""
     private var recorder: AVAudioRecorder?
     private var fileURL: URL?
@@ -74,6 +78,10 @@ final class WatchRecorder: NSObject, WCSessionDelegate, AVAudioRecorderDelegate 
         phoneIsRecording = context["recording"] as? Bool ?? false
         point = context["point"] as? String
         pointLabel = context["pointLabel"] as? String ?? ""
+        let newID = context["hintID"] as? String ?? ""
+        hint = newID.isEmpty ? nil : context["hint"] as? String
+        if !newID.isEmpty, newID != hintID { WKInterfaceDevice.current().play(.notification) }
+        hintID = newID
     }
 
     func stop() {
@@ -106,14 +114,16 @@ final class WatchRecorder: NSObject, WCSessionDelegate, AVAudioRecorderDelegate 
         let recording = context["recording"] as? Bool ?? false
         let point = context["point"] as? String
         let label = context["pointLabel"] as? String ?? ""
-        Task { @MainActor in self.apply(["recording": recording, "point": point as Any, "pointLabel": label]) }
+        let hint = context["hint"] as? String ?? "", hintID = context["hintID"] as? String ?? ""
+        Task { @MainActor in self.apply(["recording": recording, "point": point as Any, "pointLabel": label, "hint": hint, "hintID": hintID]) }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
         let recording = context["recording"] as? Bool ?? false
         let point = context["point"] as? String
         let label = context["pointLabel"] as? String ?? ""
-        Task { @MainActor in self.apply(["recording": recording, "point": point as Any, "pointLabel": label]) }
+        let hint = context["hint"] as? String ?? "", hintID = context["hintID"] as? String ?? ""
+        Task { @MainActor in self.apply(["recording": recording, "point": point as Any, "pointLabel": label, "hint": hint, "hintID": hintID]) }
     }
 
     nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
@@ -143,6 +153,10 @@ struct WatchHome: View {
                     }
                 } else if recorder.phoneIsRecording {
                     Label("L'iPhone enregistre", systemImage: "iphone.radiowaves.left.and.right").font(.footnote)
+                    if let hint = recorder.hint {
+                        Text(hint).font(.footnote).padding(6)
+                            .background(.yellow.opacity(0.2), in: RoundedRectangle(cornerRadius: 8))
+                    }
                     if let point = recorder.point {
                         VStack(spacing: 2) {
                             Text(recorder.pointLabel).font(.caption2).foregroundStyle(.secondary)

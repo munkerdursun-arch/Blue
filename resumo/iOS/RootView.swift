@@ -175,6 +175,7 @@ struct RootView: View {
         case .weekReview: router.showWeekReview = true
         case .markMoment: recorder.addHighlight()
         case .nextAgendaPoint: recorder.nextAgendaItem()
+        case .briefing: SpeechReader.shared.toggle(MorningBriefing.text(), id: "briefing")
         case nil: break
         }
     }

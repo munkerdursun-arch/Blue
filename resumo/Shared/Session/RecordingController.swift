@@ -183,7 +183,10 @@ final class RecordingController {
             let url = dir.appendingPathComponent("source\(index).m4a")
             if useApple, let locale = self.language.appleLocale {
                 let transcriber = AppleLiveTranscriber(speaker: source.speaker)
-                transcriber.onFinal = { [weak self] segment in self?.liveSegments.append(segment) }
+                transcriber.onFinal = { [weak self] segment in
+                    self?.liveSegments.append(segment)
+                    if let self, LiveCopilot.shared.process(self.liveSegments) { self.publishAgendaPoint() }
+                }
                 transcriber.onVolatile = { [weak self, speaker = source.speaker] text in self?.volatileText[speaker] = text }
                 do {
                     try await transcriber.start(locale: locale)
@@ -232,6 +235,8 @@ final class RecordingController {
         LiveActivityManager.start(title: title.isEmpty ? "Réunion" : title, startDate: startDate ?? Date())
         RemoteMarker.activate(title: title)
         #endif
+        LiveCopilot.shared.begin(attendees: attendees + "," + participants.map(\.name).joined(separator: ","),
+                                 context: ModelStore.shared.mainContext)
         publishAgendaPoint()
         startWatchdog()
     }
@@ -471,6 +476,7 @@ final class RecordingController {
     }
 
     private func cleanUp() {
+        LiveCopilot.shared.end()
         #if os(iOS)
         RemoteMarker.deactivate()
         #endif

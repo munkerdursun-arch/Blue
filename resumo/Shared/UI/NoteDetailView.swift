@@ -252,6 +252,7 @@ struct NoteDetailView: View {
 
     @ViewBuilder private var statusBanners: some View {
         DuplicateBanner(meeting: meeting)
+        CompletionSuggestions(meeting: meeting)
         if meeting.status == .processing {
             if MeetingProcessor.isActive(meeting) || meeting.sourceDevice != Meeting.currentDevice && Date().timeIntervalSince(meeting.createdAt) < 600 {
                 Banner(text: meeting.segments.isEmpty ? "Transcription en cours sur l'appareil…"

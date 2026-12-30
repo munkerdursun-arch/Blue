@@ -76,8 +76,9 @@ final class CalendarService {
     func scheduleReminders() async {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
-        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("cal-") || $0.hasPrefix("prep-") || $0 == "week-review" })
+        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("cal-") || $0.hasPrefix("prep-") || $0.hasPrefix("due-") || $0 == "week-review" || $0 == "briefing" })
         await schedulePreparedReminders(center: center)
+        await scheduleTaskReminders(center: center)
 
         if AppSettings.weeklyReview {
             let content = UNMutableNotificationContent()
@@ -163,6 +164,50 @@ final class CalendarService {
             let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
             let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
             try? await center.add(UNNotificationRequest(identifier: "prep-\(item.id.uuidString)", content: content, trigger: trigger))
+        }
+    }
+
+    /// Le jour de l'échéance à 9 h : « À faire aujourd'hui » (mes tâches) ou « Relance à envoyer » (les autres).
+    /// Et, si activé, le briefing du matin chaque jour à 7 h 45.
+    private func scheduleTaskReminders(center: UNUserNotificationCenter) async {
+        if UserDefaults.standard.bool(forKey: MorningBriefing.settingKey) {
+            let content = UNMutableNotificationContent()
+            content.title = "Ton briefing du jour"
+            content.body = "Réunions, ordres du jour, tâches et relances. Touche pour l'écouter."
+            content.sound = .default
+            content.userInfo = ["kind": "briefing"]
+            var comps = DateComponents()
+            comps.hour = 7
+            comps.minute = 45
+            try? await center.add(UNNotificationRequest(identifier: "briefing", content: content,
+                                                        trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)))
+        }
+        guard CommitmentLoop.nudgesEnabled else { return }
+        let now = Date()
+        let horizon = now.addingTimeInterval(14 * 86_400)
+        let notes = (try? ModelStore.shared.mainContext.fetch(FetchDescriptor<Meeting>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
+        var items: [(ActionItem, Meeting, Date)] = []
+        for note in notes where !note.isLocked {
+            for item in note.actionItems where !item.done {
+                guard let due = item.dueDate else { continue }
+                var comps = Calendar.current.dateComponents([.year, .month, .day], from: due)
+                comps.hour = 9
+                guard let fire = Calendar.current.date(from: comps), fire > now, fire < horizon else { continue }
+                items.append((item, note, fire))
+            }
+        }
+        // Les notifications en attente sont limitées par iOS : les 20 plus proches.
+        for (item, note, fire) in items.sorted(by: { $0.2 < $1.2 }).prefix(20) {
+            let content = UNMutableNotificationContent()
+            let mine = CommitmentLoop.isMe(item.owner)
+            content.title = mine ? "À faire aujourd'hui" : "Relance à envoyer"
+            content.body = mine ? "\(item.task) (« \(note.title) »)"
+                                : "\(item.owner) : \(item.task). Le message de relance est prêt dans Tâches."
+            content.sound = .default
+            content.userInfo = ["kind": "note", "noteID": note.id.uuidString]
+            let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+            try? await center.add(UNNotificationRequest(identifier: "due-\(item.id.uuidString)", content: content,
+                                                        trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
         }
     }
 }

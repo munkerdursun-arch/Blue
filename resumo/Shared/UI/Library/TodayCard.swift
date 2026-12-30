@@ -17,8 +17,11 @@ struct TodayCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "Aujourd'hui") {
-                Text(Date(), format: .dateTime.weekday(.wide).day().month(.wide))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    Text(Date(), format: .dateTime.weekday(.wide).day().month(.wide))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    BriefingButton()
+                }
             }
             VStack(alignment: .leading, spacing: 12) {
                 nextMeeting

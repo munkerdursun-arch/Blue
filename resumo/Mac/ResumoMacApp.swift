@@ -113,6 +113,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
             AppRouter.shared.showWeekReview = true
         case .markMoment: RecordingController.shared.addHighlight()
         case .nextAgendaPoint: RecordingController.shared.nextAgendaItem()
+        case .briefing: SpeechReader.shared.toggle(MorningBriefing.text(), id: "briefing")
         case nil: break
         }
     }

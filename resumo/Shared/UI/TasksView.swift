@@ -85,6 +85,7 @@ struct TasksView: View {
                                         onToggle: { toggle(ref) }, onTap: { editing = ref })
                                     .padding(.vertical, 8)
                                     .contextMenu { menu(for: ref) }
+                                if CommitmentLoop.needsNudge(ref.item) { NudgeButtons(item: ref.item, note: ref.note) }
                                 if ref.id != refs.last?.id { Divider() }
                             }
                         }

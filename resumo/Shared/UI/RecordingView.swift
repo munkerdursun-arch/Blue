@@ -40,6 +40,7 @@ struct RecordingView: View {
                 }
                 if controller.isRecording { toolsBar }
                 if controller.isRecording && !controller.agenda.isEmpty { RecordingAgendaCard() }
+                if controller.isRecording, LiveCopilot.shared.latest != nil { CopilotCard() }
                 if let error = controller.lastError {
                     Banner(text: error, systemImage: "exclamationmark.triangle", tint: .white)
                         .foregroundStyle(.white)

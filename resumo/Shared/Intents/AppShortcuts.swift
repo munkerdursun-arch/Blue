@@ -41,6 +41,18 @@ struct ResumoShortcuts: AppShortcutsProvider {
             systemImageName: "calendar"
         )
         AppShortcut(
+            intent: MorningBriefingIntent(),
+            phrases: ["Mon briefing \(.applicationName)", "Briefing du matin avec \(.applicationName)", "Ma journée avec \(.applicationName)"],
+            shortTitle: "Briefing du jour",
+            systemImageName: "sun.horizon.fill"
+        )
+        AppShortcut(
+            intent: NextMeetingBriefIntent(),
+            phrases: ["Prépare ma prochaine réunion avec \(.applicationName)", "Prochaine réunion \(.applicationName)"],
+            shortTitle: "Prochaine réunion",
+            systemImageName: "person.2.badge.gearshape"
+        )
+        AppShortcut(
             intent: SearchNotesIntent(),
             phrases: ["Chercher dans \(.applicationName)"],
             shortTitle: "Chercher",
