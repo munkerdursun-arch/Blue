@@ -120,6 +120,9 @@ struct StorageView: View {
             } footer: {
                 Text("La sauvegarde contient toutes tes notes et tes dossiers, avec l'audio si tu le demandes (fichier plus lourd). La version chiffrée (AES-256) ne s'ouvre qu'avec ton mot de passe : note-le, il n'est enregistré nulle part et ne peut pas être retrouvé. La restauration ajoute seulement les notes absentes : rien n'est écrasé ni supprimé.")
             }
+            #if os(macOS)
+            AutoBackupSection()
+            #endif
             if let message { Section { Text(message).foregroundStyle(.secondary) } }
         }
         .formStyle(.grouped)

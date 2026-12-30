@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.summaryLanguage) private var summaryLanguage = MeetingLanguage.french.rawValue
     @AppStorage(SettingsKey.dictationLanguage) private var dictationLanguage = MeetingLanguage.french.rawValue
     @AppStorage(SettingsKey.forceWhisper) private var forceWhisper = false
+    @AppStorage("airpodsMarker") private var airpodsMarker = false
     @AppStorage(SettingsKey.whisperModel) private var whisperModel = WhisperEngine.defaultModel
     @AppStorage(SettingsKey.autoSummarize) private var autoSummarize = true
     @AppStorage(SettingsKey.dictationCleanup) private var dictationCleanup = false
@@ -113,6 +114,9 @@ struct SettingsView: View {
                         }
                     }
                 Toggle("Reconnaître les intervenants (qui parle)", isOn: $identifySpeakers)
+                #if os(iOS)
+                Toggle("Marquer un moment avec les AirPods (expérimental)", isOn: $airpodsMarker)
+                #endif
                 #if os(macOS)
                 Toggle("Capturer aussi le son des visios (Zoom, Teams, Meet…)", isOn: $captureSystemAudio)
                 Toggle("Enregistrer aussi la vidéo de l'écran", isOn: $recordScreen)

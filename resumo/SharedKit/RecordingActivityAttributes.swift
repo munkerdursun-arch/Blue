@@ -9,6 +9,9 @@ struct RecordingActivityAttributes: ActivityAttributes {
         var startDate: Date
         var isProcessing: Bool
         var isPaused: Bool = false
+        /// Point de l'ordre du jour en cours (nil sans ordre du jour).
+        var point: String? = nil
+        var pointLabel: String? = nil
     }
 
     var title: String

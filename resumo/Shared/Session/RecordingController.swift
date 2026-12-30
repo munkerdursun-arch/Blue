@@ -230,7 +230,9 @@ final class RecordingController {
         saveRecovery()
         #if os(iOS)
         LiveActivityManager.start(title: title.isEmpty ? "Réunion" : title, startDate: startDate ?? Date())
+        RemoteMarker.activate(title: title)
         #endif
+        publishAgendaPoint()
         startWatchdog()
     }
 
@@ -469,6 +471,9 @@ final class RecordingController {
     }
 
     private func cleanUp() {
+        #if os(iOS)
+        RemoteMarker.deactivate()
+        #endif
         watchdog?.cancel()
         watchdog = nil
         sources = []
@@ -502,6 +507,26 @@ final class RecordingController {
         agendaIndex = index
         agendaSuggestion = nil
         Haptics.tap()
+        publishAgendaPoint()
+    }
+
+    /// Titre du point en cours (montre, écran verrouillé), nil sans ordre du jour.
+    var agendaPointTitle: String? {
+        guard isRecording, !agenda.isEmpty else { return nil }
+        return agenda.items.indices.contains(agendaIndex) ? agenda.items[agendaIndex].title : "Ordre du jour terminé"
+    }
+
+    var agendaPointLabel: String? {
+        guard isRecording, !agenda.isEmpty else { return nil }
+        return agenda.items.indices.contains(agendaIndex) ? "Point \(agendaIndex + 1)/\(agenda.items.count)" : "✓"
+    }
+
+    /// Envoie le point en cours à l'écran verrouillé (Live Activity) et à l'Apple Watch.
+    func publishAgendaPoint() {
+        #if os(iOS)
+        LiveActivityManager.updateAgenda(point: agendaPointTitle, label: agendaPointLabel)
+        WatchBridge.shared.publish(recording: isRecording)
+        #endif
     }
 
     func nextAgendaItem() {
@@ -513,6 +538,7 @@ final class RecordingController {
             agendaIndex = agenda.items.count   // tous les points ont été vus
             agendaSuggestion = nil
             Haptics.tap()
+            publishAgendaPoint()
         }
     }
 

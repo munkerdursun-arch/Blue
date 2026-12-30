@@ -13,6 +13,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Query(filter: #Predicate<Meeting> { $0.deletedAt == nil }, sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
 
+    @State private var openMessage: String?
     @State private var recorder = RecordingController.shared
     @State private var router = AppRouter.shared
     @State private var tab: TabID = .library
@@ -132,8 +133,16 @@ struct RootView: View {
             }
         }
         .onOpenURL { url in
+            // Fichier reçu (« Ouvrir dans Résumo ») : note partagée ou audio à transcrire.
+            if url.isFileURL {
+                Task { openMessage = SharedNoteFile.message(await SharedNoteFile.open(url, context: context)) }
+                return
+            }
             switch url.host() {
-            case "record": Task { await recorder.start() }
+            case "record":
+                let prepared = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                    .first { $0.name == "prepared" }?.value.flatMap(UUID.init(uuidString:))
+                Task { if let prepared { await recorder.startPrepared(id: prepared) } else { await recorder.start() } }
             case "dictate": dictationAutoStart = true; showDictation = true
             case "tasks": tab = .tasks
             case "stop": Task { await recorder.stop() }
@@ -142,6 +151,9 @@ struct RootView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .resumoPendingAction)) { _ in handlePendingAction() }
+        .alert("Résumo", isPresented: Binding(get: { openMessage != nil }, set: { if !$0 { openMessage = nil } })) {
+            Button("OK", role: .cancel) { openMessage = nil }
+        } message: { Text(openMessage ?? "") }
         .onChange(of: recorder.isRecording) { _, recording in WatchBridge.shared.publish(recording: recording) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { AppLock.shared.didEnterBackground() }
@@ -162,6 +174,7 @@ struct RootView: View {
         case .dictate: dictationAutoStart = true; showDictation = true
         case .weekReview: router.showWeekReview = true
         case .markMoment: recorder.addHighlight()
+        case .nextAgendaPoint: recorder.nextAgendaItem()
         case nil: break
         }
     }

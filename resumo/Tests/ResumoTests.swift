@@ -226,3 +226,61 @@ struct ResumoTests {
     // Les anciennes notes (sans champ) restent lisibles.
     #expect(Agenda.from(json: #"{"items":[{"title":"A"}]}"#).items.first?.coverage == .unknown)
 }
+
+// MARK: - Lot 7
+
+@MainActor
+@Test func duplicateRecordingsAreFoundAndMerged() throws {
+    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+    let container = try ModelContainer(for: Meeting.self, Folder.self, PreparedMeeting.self, configurations: config)
+    let context = container.mainContext
+    let start = Date()
+    let mac = Meeting(title: "Point hebdo", language: .french)
+    mac.createdAt = start
+    mac.duration = 600
+    mac.transcriptText = String(repeating: "texte complet ", count: 50)
+    mac.decisions = ["Valider le budget"]
+    let phone = Meeting(title: "Mémo", language: .french)
+    phone.createdAt = start.addingTimeInterval(20)
+    phone.duration = 560
+    phone.transcriptText = "court"
+    phone.decisions = ["valider le budget", "Recruter un stagiaire"]
+    phone.highlights = [10]
+    phone.actionItems = [ActionItem(task: "Envoyer le devis")]
+    let other = Meeting(title: "Autre", language: .french)
+    other.createdAt = start.addingTimeInterval(3600)
+    other.duration = 600
+    [mac, phone, other].forEach(context.insert)
+
+    #expect(DuplicateFinder.twin(of: mac, in: [mac, phone, other])?.id == phone.id)
+    #expect(DuplicateFinder.twin(of: other, in: [mac, phone, other]) == nil)
+
+    let kept = DuplicateFinder.merge(phone, mac, context: context)
+    #expect(kept.id == mac.id)
+    #expect(kept.decisions == ["Valider le budget", "Recruter un stagiaire"])
+    #expect(kept.highlights == [30])
+    #expect(kept.actionItems.map(\.task) == ["Envoyer le devis"])
+    #expect(phone.deletedAt != nil)
+}
+
+@MainActor
+@Test func sharedNoteFileIsReadable() throws {
+    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+    let container = try ModelContainer(for: Meeting.self, Folder.self, PreparedMeeting.self, configurations: config)
+    let note = Meeting(title: "Budget / 2027", language: .french)
+    note.summary = "Résumé"
+    note.isLocked = true
+    note.folderID = UUID().uuidString
+    container.mainContext.insert(note)
+    let url = try SharedNoteFile.write(note)
+    #expect(url.pathExtension == "resumo")
+    #expect(!url.lastPathComponent.contains("/"))
+    let file = try BackupImporter.decode(Data(contentsOf: url), password: nil)
+    #expect(file.notes.first?.summary == "Résumé")
+    #expect(file.notes.first?.full?.isLocked == false)
+    #expect(file.notes.first?.full?.folderID == "")
+}
+
+@Test func spokenTextHasNoMarkdown() {
+    #expect(SpeechReader.plain("## Titre\n**Gras** et _italique_") == " Titre\nGras et italique")
+}

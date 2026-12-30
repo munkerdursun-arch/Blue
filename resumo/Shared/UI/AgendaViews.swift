@@ -418,6 +418,9 @@ struct PrepareMeetingView: View {
             context.delete(prepared)
         }
         try? context.save()
+        // Rappel 15 min avant et widget « Prochaine réunion » à jour.
+        WidgetSync.publishNextMeetings(context: context)
+        Task { await CalendarService.shared.scheduleReminders() }
     }
 }
 

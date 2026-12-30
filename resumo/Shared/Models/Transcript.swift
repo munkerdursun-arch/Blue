@@ -149,7 +149,7 @@ enum NoteCategory: String, CaseIterable, Identifiable, Codable, Sendable {
 
 /// « Transformer en… » : ce que l'on peut générer à partir d'un enregistrement.
 enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
-    case minutes, cleanText, actionList, email, teamsMessage, sms, article, socialPost, studyNotes, journalEntry, quotes, faq, custom
+    case minutes, cleanText, actionList, email, teamsMessage, sms, article, socialPost, studyNotes, journalEntry, quotes, faq, clarify, custom
 
     var id: String { rawValue }
 
@@ -167,6 +167,7 @@ enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
         case .journalEntry: return "Journal"
         case .quotes: return "Citations clés"
         case .faq: return "Questions-réponses"
+        case .clarify: return "Points à clarifier"
         case .custom: return "Personnalisé"
         }
     }
@@ -185,6 +186,7 @@ enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
         case .journalEntry: return "Récit à la première personne"
         case .quotes: return "Les phrases marquantes"
         case .faq: return "Questions et réponses"
+        case .clarify: return "Désaccords, flous, questions restées ouvertes"
         case .custom: return "Ta propre consigne"
         }
     }
@@ -203,6 +205,7 @@ enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
         case .journalEntry: return "book.closed.fill"
         case .quotes: return "quote.opening"
         case .faq: return "questionmark.bubble.fill"
+        case .clarify: return "exclamationmark.bubble.fill"
         case .custom: return "wand.and.stars"
         }
     }
@@ -221,6 +224,7 @@ enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
         case .journalEntry: return "pink"
         case .quotes: return "yellow"
         case .faq: return "mint"
+        case .clarify: return "red"
         case .custom: return "gray"
         }
     }
@@ -252,6 +256,8 @@ enum NoteFormat: String, CaseIterable, Identifiable, Sendable {
             return "Extrais les 5 à 10 phrases les plus marquantes, mot pour mot, avec l'intervenant si connu."
         case .faq:
             return "Rédige 5 à 8 questions-réponses qui couvrent l'essentiel du contenu."
+        case .clarify:
+            return "Liste les points à clarifier après cette réunion, en trois parties : « Désaccords » (sujets où les avis divergeaient, avec qui pensait quoi), « Flous » (décisions ou tâches sans responsable, sans date ou mal définies), « Questions ouvertes » (questions posées restées sans réponse). Pour chaque point, propose une question précise à poser pour le régler. N'invente rien : si une partie est vide, écris « Rien à signaler »."
         case .custom:
             return ""
         }

@@ -22,6 +22,9 @@ final class WatchRecorder: NSObject, WCSessionDelegate, AVAudioRecorderDelegate 
     private(set) var startDate: Date?
     private(set) var highlights: [Double] = []
     private(set) var phoneIsRecording = false
+    /// Point de l'ordre du jour en cours sur l'iPhone.
+    private(set) var point: String?
+    private(set) var pointLabel = ""
     private(set) var status = ""
     private var recorder: AVAudioRecorder?
     private var fileURL: URL?
@@ -65,6 +68,14 @@ final class WatchRecorder: NSObject, WCSessionDelegate, AVAudioRecorderDelegate 
         }
     }
 
+    func nextPoint() { send(["action": "next"]) }
+
+    private func apply(_ context: [String: Any]) {
+        phoneIsRecording = context["recording"] as? Bool ?? false
+        point = context["point"] as? String
+        pointLabel = context["pointLabel"] as? String ?? ""
+    }
+
     func stop() {
         if phoneIsRecording && !isRecording { send(["action": "stop"]); return }
         recorder?.stop()
@@ -91,13 +102,18 @@ final class WatchRecorder: NSObject, WCSessionDelegate, AVAudioRecorderDelegate 
     // MARK: WCSessionDelegate
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
-        let recording = session.receivedApplicationContext["recording"] as? Bool ?? false
-        Task { @MainActor in self.phoneIsRecording = recording }
+        let context = session.receivedApplicationContext as [String: Any]
+        let recording = context["recording"] as? Bool ?? false
+        let point = context["point"] as? String
+        let label = context["pointLabel"] as? String ?? ""
+        Task { @MainActor in self.apply(["recording": recording, "point": point as Any, "pointLabel": label]) }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
         let recording = context["recording"] as? Bool ?? false
-        Task { @MainActor in self.phoneIsRecording = recording }
+        let point = context["point"] as? String
+        let label = context["pointLabel"] as? String ?? ""
+        Task { @MainActor in self.apply(["recording": recording, "point": point as Any, "pointLabel": label]) }
     }
 
     nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
@@ -127,6 +143,16 @@ struct WatchHome: View {
                     }
                 } else if recorder.phoneIsRecording {
                     Label("L'iPhone enregistre", systemImage: "iphone.radiowaves.left.and.right").font(.footnote)
+                    if let point = recorder.point {
+                        VStack(spacing: 2) {
+                            Text(recorder.pointLabel).font(.caption2).foregroundStyle(.secondary)
+                            Text(point).font(.headline).multilineTextAlignment(.center).lineLimit(3)
+                        }
+                        if recorder.pointLabel != "✓" {
+                            Button { recorder.nextPoint() } label: { Label("Point suivant", systemImage: "forward.end.fill") }
+                                .tint(.blue)
+                        }
+                    }
                     HStack {
                         Button { recorder.mark() } label: { Label("Marquer", systemImage: "flag.fill") }.tint(.orange)
                         Button { recorder.stop() } label: { Label("Terminer", systemImage: "stop.fill") }.tint(.red)

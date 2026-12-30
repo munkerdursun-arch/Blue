@@ -59,6 +59,7 @@ struct WeekReviewView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } }
                 if !text.isEmpty {
                     ToolbarItemGroup(placement: .primaryAction) {
+                        ListenButton(text: text, id: "week")
                         ShareLink(item: text) { Label("Partager", systemImage: "square.and.arrow.up") }
                         Button { Task { await generate() } } label: { Label("Mettre à jour", systemImage: "arrow.clockwise") }
                             .disabled(working)

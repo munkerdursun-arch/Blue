@@ -72,6 +72,20 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         CFBundleDisplayName: Résumo
         CFBundleDevelopmentRegion: fr
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Note Résumo
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.munker.resumo.note]
+          - CFBundleTypeName: Audio
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.audio, public.mpeg-4-audio, com.apple.m4a-audio, public.mp3, com.microsoft.waveform-audio, public.aiff-audio, public.movie]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.munker.resumo.note
+            UTTypeDescription: Note Résumo
+            UTTypeConformsTo: [public.data, public.content]
+            UTTypeTagSpecification:
+              public.filename-extension: [resumo]
+        LSSupportsOpeningDocumentsInPlace: false
         AppGroupID: $(APP_GROUP_ID)
         NSMicrophoneUsageDescription: "Résumo enregistre tes réunions et tes dictées. L'audio reste sur tes appareils et ton iCloud privé."
         NSSpeechRecognitionUsageDescription: "La transcription se fait sur l'iPhone, sans envoyer l'audio à un serveur."
@@ -168,6 +182,19 @@ targets:
         CFBundleDisplayName: Résumo
         CFBundleDevelopmentRegion: fr
         LSApplicationCategoryType: public.app-category.productivity
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Note Résumo
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.munker.resumo.note]
+          - CFBundleTypeName: Audio
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.audio, public.mpeg-4-audio, com.apple.m4a-audio, public.mp3, com.microsoft.waveform-audio, public.aiff-audio, public.movie]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.munker.resumo.note
+            UTTypeDescription: Note Résumo
+            UTTypeConformsTo: [public.data, public.content]
+            UTTypeTagSpecification:
+              public.filename-extension: [resumo]
         NSMicrophoneUsageDescription: "Résumo enregistre tes réunions et tes dictées. L'audio reste sur tes appareils et ton iCloud privé."
         NSSpeechRecognitionUsageDescription: "La transcription se fait sur le Mac, sans envoyer l'audio à un serveur."
         NSCalendarsFullAccessUsageDescription: "Résumo lit ton calendrier pour te rappeler d'enregistrer au début d'une réunion et reprendre son titre et ses participants."

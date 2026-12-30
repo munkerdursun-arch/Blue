@@ -76,7 +76,8 @@ final class CalendarService {
     func scheduleReminders() async {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
-        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("cal-") || $0 == "week-review" })
+        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("cal-") || $0.hasPrefix("prep-") || $0 == "week-review" })
+        await schedulePreparedReminders(center: center)
 
         if AppSettings.weeklyReview {
             let content = UNMutableNotificationContent()
@@ -119,9 +120,15 @@ final class CalendarService {
             if !open.isEmpty {
                 content.body += "\nEn attente : " + open.map { "\($0.task.owner) – \($0.task.task)" }.joined(separator: " ; ")
             }
+            // Réunion préparée : l'ordre du jour dans le rappel, et « Enregistrer » démarre avec lui.
+            let prepared = AgendaStore.prepared(forEvent: event.eventIdentifier ?? "", ModelStore.shared.mainContext)
+            if let prepared, !prepared.agenda.isEmpty {
+                content.body += "\nOrdre du jour : " + prepared.agenda.items.prefix(4).enumerated().map { "\($0.offset + 1). \($0.element.title)" }.joined(separator: " · ")
+            }
             content.sound = .default
             content.categoryIdentifier = NotificationService.meetingCategory
             content.userInfo = [
+                "preparedID": prepared?.id.uuidString ?? "",
                 "kind": "calendar",
                 "title": event.title ?? "",
                 "attendees": Self.attendees(of: event),
@@ -131,6 +138,31 @@ final class CalendarService {
             let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
             let id = "cal-\(event.eventIdentifier ?? UUID().uuidString)-\(Int(event.startDate.timeIntervalSince1970))"
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        }
+    }
+
+    /// Rappel 15 min avant une réunion préparée qui n'est pas dans le calendrier (avec son ordre du jour).
+    private func schedulePreparedReminders(center: UNUserNotificationCenter) async {
+        let now = Date()
+        let prepared = (try? ModelStore.shared.mainContext.fetch(FetchDescriptor<PreparedMeeting>(
+            predicate: #Predicate { !$0.isTemplate && $0.usedAt == nil }))) ?? []
+        for item in prepared where item.calendarEventID.isEmpty {
+            guard let start = item.scheduledAt else { continue }
+            let fireDate = start.addingTimeInterval(-15 * 60)
+            guard fireDate > now.addingTimeInterval(5) else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = item.title.isEmpty ? "Réunion préparée" : item.title
+            content.body = "Commence dans 15 minutes (\(start.formatted(date: .omitted, time: .shortened)))."
+            let agenda = item.agenda
+            if !agenda.isEmpty {
+                content.body += "\nOrdre du jour : " + agenda.items.prefix(4).enumerated().map { "\($0.offset + 1). \($0.element.title)" }.joined(separator: " · ")
+            }
+            content.sound = .default
+            content.categoryIdentifier = NotificationService.meetingCategory
+            content.userInfo = ["kind": "prepared", "preparedID": item.id.uuidString]
+            let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: "prep-\(item.id.uuidString)", content: content, trigger: trigger))
         }
     }
 }

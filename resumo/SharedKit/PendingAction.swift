@@ -12,6 +12,8 @@ enum PendingAction: String {
     case weekReview
     /// « Marquer ce moment » pendant un enregistrement (bouton Action, Centre de contrôle).
     case markMoment
+    /// Point suivant de l'ordre du jour (Live Activity).
+    case nextAgendaPoint
 
     private static let key = "resumo.pendingAction"
     private static let dateKey = "resumo.pendingActionDate"

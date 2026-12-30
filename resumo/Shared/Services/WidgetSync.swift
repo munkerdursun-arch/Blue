@@ -37,6 +37,29 @@ enum WidgetSync {
             try? context.save()
         }
         publish(meetings)
+        publishNextMeetings(context: context)
+    }
+
+    /// Prochaines réunions (calendrier + réunions préparées) pour le widget « Prochaine réunion ».
+    static func publishNextMeetings(context: ModelContext) {
+        let now = Date()
+        let prepared = ((try? context.fetch(FetchDescriptor<PreparedMeeting>(predicate: #Predicate { !$0.isTemplate && $0.usedAt == nil }))) ?? [])
+        var result: [WidgetMeeting] = []
+        var usedPrepared = Set<UUID>()
+        for event in CalendarService.shared.upcomingEvents(hours: 72).prefix(10) {
+            let id = event.eventIdentifier ?? ""
+            let match = prepared.first { !id.isEmpty && $0.calendarEventID == id }
+            if let match { usedPrepared.insert(match.id) }
+            result.append(WidgetMeeting(title: event.title ?? "Réunion", start: event.startDate,
+                                        agenda: match?.agenda.items.map(\.title) ?? [], preparedID: match?.id.uuidString))
+        }
+        for item in prepared where !usedPrepared.contains(item.id) {
+            guard let date = item.scheduledAt, date > now.addingTimeInterval(-30 * 60) else { continue }
+            result.append(WidgetMeeting(title: item.title.isEmpty ? "Réunion préparée" : item.title, start: date,
+                                        agenda: item.agenda.items.map(\.title), preparedID: item.id.uuidString))
+        }
+        NextMeetingStore.save(Array(result.sorted { $0.start < $1.start }.prefix(6)))
+        WidgetCenter.shared.reloadTimelines(ofKind: NextMeetingStore.kind)
     }
 
     /// Tâches ouvertes : en retard et datées d'abord, puis les plus récentes.

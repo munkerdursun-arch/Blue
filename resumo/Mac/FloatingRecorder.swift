@@ -53,6 +53,18 @@ struct FloatingRecorderView: View {
                     Label("\(recorder.highlights.count)", systemImage: "flag.fill").font(.caption).foregroundStyle(.orange)
                 }
             }
+            if let point = recorder.agendaPointTitle {
+                HStack(spacing: 6) {
+                    Text(recorder.agendaPointLabel ?? "").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(point).font(.callout.weight(.semibold)).lineLimit(1)
+                    Spacer()
+                    if recorder.agendaPointLabel != "✓" {
+                        Button { recorder.nextAgendaItem() } label: { Label("Suivant", systemImage: "forward.end.fill") }
+                            .controlSize(.small)
+                            .help("Point suivant de l'ordre du jour (⌘→ dans la fenêtre d'enregistrement)")
+                    }
+                }
+            }
             Text(lastLine)
                 .font(.callout).foregroundStyle(.secondary)
                 .lineLimit(2)

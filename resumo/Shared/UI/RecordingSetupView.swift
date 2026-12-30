@@ -88,6 +88,7 @@ struct RecordingSetupView: View {
                  ? "Le son des participants à distance (Zoom, Teams, Meet…) est capté à part, et l'écho des haut-parleurs est supprimé. Un casque donne le meilleur résultat."
                  : "Tout le monde est dans la pièce : le micro capte toutes les voix sans filtrage, pour bien entendre les personnes éloignées du Mac.")
                 .font(.caption).foregroundStyle(.secondary)
+            MicPicker()
         }
         .padding(14)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))

@@ -118,6 +118,7 @@ struct AssistantView: View {
     @State private var exchanges: [Exchange] = []
     @State private var input = ""
     @State private var thinking = false
+    @State private var voice = VoiceQuestion()
     @FocusState private var focused: Bool
 
     private var suggestions: [String] {
@@ -217,6 +218,24 @@ struct AssistantView: View {
                 .textFieldStyle(.plain)
                 .focused($focused)
                 .onSubmit { ask(input) }
+                .onChange(of: voice.text) { _, heard in if voice.isListening { input = heard } }
+            Button {
+                if voice.isListening {
+                    let question = voice.stop()
+                    if !question.trimmingCharacters(in: .whitespaces).isEmpty { ask(question) }
+                } else {
+                    Task { await voice.start() }
+                }
+            } label: {
+                Image(systemName: voice.isListening ? "waveform.circle.fill" : "mic.circle")
+                    .font(.system(size: 28))
+                    .foregroundStyle(voice.isListening ? Color.red : Color.secondary)
+                    .symbolEffect(.pulse, isActive: voice.isListening)
+            }
+            .buttonStyle(.plain)
+            .disabled(thinking)
+            .accessibilityLabel(voice.isListening ? "Arrêter et envoyer la question" : "Poser la question à voix haute")
+            .help(voice.problem ?? "Poser la question à voix haute")
             Button { ask(input) } label: {
                 Image(systemName: "arrow.up.circle.fill").font(.system(size: 30))
                     .foregroundStyle(input.trimmingCharacters(in: .whitespaces).isEmpty ? Color.secondary : Theme.accent)

@@ -13,6 +13,7 @@ struct ResumoWidgetsBundle: WidgetBundle {
         StopRecordingControl()
         QuickRecordWidget()
         TasksWidget()
+        NextMeetingWidget()
     }
 }
 
@@ -27,6 +28,9 @@ struct RecordingLiveActivity: Widget {
                     .foregroundStyle(.red)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(context.attributes.title).font(.headline).lineLimit(1)
+                    if let point = context.state.point, !context.state.isProcessing {
+                        Text("\(context.state.pointLabel ?? "") · \(point)").font(.subheadline).lineLimit(1)
+                    }
                     if context.state.isProcessing {
                         Text("Transcription et résumé…").font(.subheadline).foregroundStyle(.secondary)
                     } else if context.state.isPaused {
@@ -36,6 +40,17 @@ struct RecordingLiveActivity: Widget {
                     }
                 }
                 Spacer()
+                if context.state.point != nil, context.state.pointLabel != "✓", !context.state.isProcessing {
+                    Button(intent: NextAgendaPointIntent()) {
+                        Image(systemName: "forward.end.fill")
+                            .font(.title3)
+                            .padding(10)
+                            .background(.white.opacity(0.25), in: Circle())
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Point suivant")
+                }
                 if !context.state.isProcessing {
                     Button(intent: StopMeetingIntent()) {
                         Image(systemName: "stop.fill")
@@ -68,6 +83,15 @@ struct RecordingLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     if context.state.isProcessing {
                         Text("Transcription et résumé…").foregroundStyle(.secondary)
+                    } else if let point = context.state.point {
+                        HStack {
+                            Text("\(context.state.pointLabel ?? "") · \(point)").lineLimit(1)
+                            Spacer()
+                            if context.state.pointLabel != "✓" {
+                                Button(intent: NextAgendaPointIntent()) { Image(systemName: "forward.end.fill") }
+                                    .buttonStyle(.plain)
+                            }
+                        }
                     } else {
                         Text(context.state.startDate, style: .timer).font(.title2.monospacedDigit())
                     }
@@ -274,5 +298,82 @@ struct TasksWidgetView: View {
         }
         parts.append(task.noteTitle)
         return parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - Widget « Prochaine réunion » (avec son ordre du jour)
+
+struct NextMeetingEntry: TimelineEntry {
+    let date: Date
+    let meeting: WidgetMeeting?
+}
+
+struct NextMeetingProvider: TimelineProvider {
+    func placeholder(in context: Context) -> NextMeetingEntry {
+        NextMeetingEntry(date: .now, meeting: WidgetMeeting(title: "Point hebdo", start: .now.addingTimeInterval(1800),
+                                                            agenda: ["Budget", "Recrutement", "Questions diverses"], preparedID: nil))
+    }
+    func getSnapshot(in context: Context, completion: @escaping (NextMeetingEntry) -> Void) {
+        completion(entry(at: .now, NextMeetingStore.load()) ?? placeholder(in: context))
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<NextMeetingEntry>) -> Void) {
+        let meetings = NextMeetingStore.load()
+        // Une entrée maintenant, puis une à la fin de chaque réunion (30 min après son début).
+        var dates = [Date.now] + meetings.map { $0.start.addingTimeInterval(30 * 60) }.filter { $0 > .now }
+        dates = Array(Set(dates)).sorted().prefix(8).map { $0 }
+        let entries = dates.compactMap { entry(at: $0, meetings) } + (dates.isEmpty ? [NextMeetingEntry(date: .now, meeting: nil)] : [])
+        completion(Timeline(entries: entries.isEmpty ? [NextMeetingEntry(date: .now, meeting: nil)] : entries, policy: .atEnd))
+    }
+    private func entry(at date: Date, _ meetings: [WidgetMeeting]) -> NextMeetingEntry? {
+        NextMeetingEntry(date: date, meeting: meetings.sorted { $0.start < $1.start }.first { $0.start.addingTimeInterval(30 * 60) > date })
+    }
+}
+
+struct NextMeetingWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: NextMeetingStore.kind, provider: NextMeetingProvider()) { entry in
+            NextMeetingView(entry: entry)
+                .containerBackground(.fill.tertiary, for: .widget)
+                .widgetURL(entry.meeting?.recordURL ?? URL(string: "resumo://record"))
+        }
+        .configurationDisplayName("Prochaine réunion")
+        .description("La prochaine réunion et son ordre du jour. Un toucher lance l'enregistrement.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
+    }
+}
+
+struct NextMeetingView: View {
+    let entry: NextMeetingEntry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        if let meeting = entry.meeting {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    Image(systemName: "mic.circle.fill").foregroundStyle(.red)
+                    Text(meeting.start, style: .time).font(.caption.weight(.semibold))
+                    if family != .accessoryRectangular, meeting.start > entry.date {
+                        Text(meeting.start, style: .relative).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Text(meeting.title).font(family == .accessoryRectangular ? .headline : .subheadline.weight(.bold)).lineLimit(2)
+                let count = family == .systemMedium ? 4 : (family == .systemSmall ? 2 : 1)
+                ForEach(Array(meeting.agenda.prefix(count).enumerated()), id: \.offset) { i, point in
+                    Text("\(i + 1). \(point)").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if meeting.agenda.isEmpty, family != .accessoryRectangular {
+                    Text("Pas d'ordre du jour").font(.caption2).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: "calendar").font(.title3)
+                Text("Aucune réunion prévue").font(.caption.weight(.semibold))
+                Text("Touche pour enregistrer").font(.caption2).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }

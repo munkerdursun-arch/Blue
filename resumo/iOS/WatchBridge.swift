@@ -17,7 +17,12 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     /// Indique à la montre si l'iPhone enregistre (pour afficher Marquer / Terminer).
     func publish(recording: Bool) {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated, WCSession.default.isPaired else { return }
-        try? WCSession.default.updateApplicationContext(["recording": recording])
+        var context: [String: Any] = ["recording": recording]
+        if let point = RecordingController.shared.agendaPointTitle {
+            context["point"] = point
+            context["pointLabel"] = RecordingController.shared.agendaPointLabel ?? ""
+        }
+        try? WCSession.default.updateApplicationContext(context)
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
@@ -30,6 +35,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
             switch action {
             case "mark": RecordingController.shared.addHighlight()
             case "stop": await RecordingController.shared.stop()
+            case "next": RecordingController.shared.nextAgendaItem()
             default: break
             }
         }

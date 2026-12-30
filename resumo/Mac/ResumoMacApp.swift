@@ -74,8 +74,32 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Fichiers ouverts depuis le Finder, AirDrop ou Mail : note partagée (.resumo) ou audio.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Task { @MainActor in
+            for url in urls {
+                if url.scheme == "resumo" {
+                    switch url.host() {
+                    case "record": await RecordingController.shared.start()
+                    case "stop": await RecordingController.shared.stop()
+                    case "mark": RecordingController.shared.addHighlight()
+                    default: break
+                    }
+                    continue
+                }
+                let outcome = await SharedNoteFile.open(url, context: ModelStore.shared.mainContext)
+                NSApp.activate()
+                let alert = NSAlert()
+                alert.messageText = "Résumo"
+                alert.informativeText = SharedNoteFile.message(outcome)
+                alert.runModal()
+            }
+        }
+    }
+
     func applicationDidBecomeActive(_ notification: Notification) {
         MacAppDelegate.handlePendingAction()
+        Task { @MainActor in AutoBackup.runIfDue(context: ModelStore.shared.mainContext) }
         Task { @MainActor in await CalendarService.shared.scheduleReminders() }
     }
 
@@ -88,6 +112,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
             NSApp.activate()
             AppRouter.shared.showWeekReview = true
         case .markMoment: RecordingController.shared.addHighlight()
+        case .nextAgendaPoint: RecordingController.shared.nextAgendaItem()
         case nil: break
         }
     }

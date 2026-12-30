@@ -46,6 +46,13 @@ final class MicSource: AudioSource {
     private func startEngine(fileURL: URL, echoCancellation: Bool) throws {
         let input = engine.inputNode
         #if os(macOS)
+        // Micro choisi dans « Nouvel enregistrement » (ex. l'iPhone posé sur la table, via Continuité).
+        if let uid = MacAudioDevices.selectedUID, let deviceID = MacAudioDevices.deviceID(uid: uid), let unit = input.audioUnit {
+            var id = deviceID
+            let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+                                              &id, UInt32(MemoryLayout<AudioDeviceID>.size))
+            if status != noErr { print("Résumo : micro choisi indisponible (\(status)), micro par défaut utilisé") }
+        }
         if echoCancellation {
             do {
                 try input.setVoiceProcessingEnabled(true)
@@ -118,3 +125,61 @@ final class MicSource: AudioSource {
     }
     #endif
 }
+
+#if os(macOS)
+import CoreAudio
+
+/// Micros disponibles sur le Mac (micro intégré, casque, AirPods, iPhone via Continuité…).
+enum MacAudioDevices {
+    static let settingKey = "micDeviceUID"
+
+    struct Device: Identifiable, Hashable {
+        let id: String      // UID stable
+        let name: String
+    }
+
+    /// UID du micro choisi, nil pour le micro par défaut du système.
+    static var selectedUID: String? {
+        let uid = UserDefaults.standard.string(forKey: settingKey) ?? ""
+        return uid.isEmpty ? nil : uid
+    }
+
+    static func inputs() -> [Device] {
+        allDeviceIDs().compactMap { id in
+            guard hasInput(id), let uid = string(id, kAudioDevicePropertyDeviceUID),
+                  let name = string(id, kAudioObjectPropertyName) else { return nil }
+            return Device(id: uid, name: name)
+        }
+    }
+
+    static func deviceID(uid: String) -> AudioDeviceID? {
+        allDeviceIDs().first { string($0, kAudioDevicePropertyDeviceUID) == uid }
+    }
+
+    private static func allDeviceIDs() -> [AudioDeviceID] {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
+                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr else { return [] }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids
+    }
+
+    private static func hasInput(_ id: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams,
+                                                 mScope: kAudioDevicePropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        return AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr && size > 0
+    }
+
+    private static func string(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> String? {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr, let value else { return nil }
+        return value.takeRetainedValue() as String
+    }
+}
+#endif

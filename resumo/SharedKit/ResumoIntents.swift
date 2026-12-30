@@ -43,6 +43,17 @@ struct StopMeetingIntent: StopIntentBase {
     }
 }
 
+/// « Point suivant » de l'ordre du jour (Live Activity, Raccourcis).
+struct NextAgendaPointIntent: StopIntentBase {
+    static let title: LocalizedStringResource = "Point suivant de l'ordre du jour"
+    static let description = IntentDescription("Passe au point suivant de l'ordre du jour de l'enregistrement Résumo en cours.")
+
+    func perform() async throws -> some IntentResult {
+        PendingAction.set(.nextAgendaPoint)
+        return .result()
+    }
+}
+
 /// « Marquer ce moment » pendant un enregistrement (bouton Action, Centre de contrôle, Live Activity).
 struct MarkMomentIntent: StopIntentBase {
     static let title: LocalizedStringResource = "Marquer ce moment"

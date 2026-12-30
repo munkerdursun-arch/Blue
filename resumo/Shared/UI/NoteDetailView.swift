@@ -25,6 +25,8 @@ struct NoteDetailView: View {
     @State private var renamingSpeaker: String?
     @State private var newSpeakerName = ""
     @State private var confirmDelete = false
+    @State private var showShareNote = false
+    @State private var showMindMap = false
     @State private var addingTag = false
     @State private var newTag = ""
     @State private var editingTask: ActionItem?
@@ -103,6 +105,8 @@ struct NoteDetailView: View {
         .onDisappear { player.tearDown() }
         .translationTask(translationConfig) { session in await translate(with: session) }
         .sheet(item: $openFormat) { FormatResultView(meeting: meeting, format: $0) }
+        .sheet(isPresented: $showShareNote) { SheetContainer(close: "Fermer", content: ShareNoteSheet(meeting: meeting)) }
+        .sheet(isPresented: $showMindMap) { MindMapView(meeting: meeting) }
         .sheet(isPresented: $showFlashcards) { SheetContainer(close: "Fermer", content: FlashcardsView(meeting: meeting)) }
         .onDisappear { if reader.isSpeaking { reader.toggle("", language: "") } }
         .sheet(item: $editingTask) { item in TaskEditor(meeting: meeting, item: item) }
@@ -247,6 +251,7 @@ struct NoteDetailView: View {
     }
 
     @ViewBuilder private var statusBanners: some View {
+        DuplicateBanner(meeting: meeting)
         if meeting.status == .processing {
             if MeetingProcessor.isActive(meeting) || meeting.sourceDevice != Meeting.currentDevice && Date().timeIntervalSince(meeting.createdAt) < 600 {
                 Banner(text: meeting.segments.isEmpty ? "Transcription en cours sur l'appareil…"
@@ -929,6 +934,9 @@ struct NoteDetailView: View {
                 .disabled(meeting.micAudio == nil || working != nil)
                 Divider()
                 Button { showRecap = true } label: { Label("Envoyer le compte rendu aux participants", systemImage: "envelope") }
+                Button { showShareNote = true } label: { Label("Envoyer la note à un proche (Résumo)", systemImage: "person.2.wave.2") }
+                Button { showMindMap = true } label: { Label("Carte mentale", systemImage: "point.3.connected.trianglepath.dotted") }
+                ListenButton(text: meeting.summary, id: "note-\(meeting.id)")
                 Button { showFollowUp = true } label: { Label("Planifier la réunion de suivi", systemImage: "calendar.badge.plus") }
                 Button { clipStart = player.currentTime } label: { Label("Créer un extrait à partager", systemImage: "film") }
                     .disabled(meeting.micAudio == nil && meeting.systemAudio == nil)

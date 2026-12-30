@@ -206,6 +206,7 @@ struct ProjectView: View {
     private var notes: [Meeting]
     @State private var review = ""
     @State private var reviewing = false
+    @State private var decisionsOnly = false
     @State private var renaming = false
     @State private var newName = ""
 
@@ -239,8 +240,12 @@ struct ProjectView: View {
                     }
                     .card()
                 }
-                SectionHeader(title: "Chronologie")
-                ForEach(items) { note in
+                HStack {
+                    SectionHeader(title: "Chronologie")
+                    Spacer()
+                    Toggle("Décisions seulement", isOn: $decisionsOnly).toggleStyle(.button).controlSize(.small)
+                }
+                ForEach(decisionsOnly ? items.filter { !$0.decisions.isEmpty } : items) { note in
                     HStack(alignment: .top, spacing: 12) {
                         VStack(spacing: 0) {
                             Circle().fill(.teal).frame(width: 10, height: 10)
@@ -251,7 +256,12 @@ struct ProjectView: View {
                                 Text(note.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
                                 Text(note.title).font(.headline)
                                 if !note.isLocked {
-                                    ForEach(note.keyPoints.prefix(3), id: \.self) { Text("• \($0)").font(.callout).foregroundStyle(.secondary) }
+                                    ForEach(note.decisions, id: \.self) { decision in
+                                        Label(decision, systemImage: "checkmark.seal.fill").font(.callout).foregroundStyle(.green)
+                                    }
+                                    if decisionsOnly == false {
+                                        ForEach(note.keyPoints.prefix(3), id: \.self) { Text("• \($0)").font(.callout).foregroundStyle(.secondary) }
+                                    }
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

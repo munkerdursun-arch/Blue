@@ -47,6 +47,12 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             await MainActor.run { AppRouter.shared.openNoteID = id }
             return
         }
+        // Réunion préparée : « Enregistrer » démarre avec son ordre du jour.
+        if let prepared = (info["preparedID"] as? String).flatMap(UUID.init(uuidString:)) {
+            if response.actionIdentifier == Self.recordAction { await RecordingController.shared.startPrepared(id: prepared) }
+            return
+        }
+        if kind == "prepared" { return }
         // Rappel 15 min avant : seul le bouton « Enregistrer » lance l'enregistrement
         // (toucher la notification ouvre simplement l'appli).
         if kind == "calendar", response.actionIdentifier != Self.recordAction { return }
