@@ -446,3 +446,44 @@ struct ResumoTests {
     #expect(items[3].details == "Examen des cotes sensibles (perpendicularité, H7/H8).")
     #expect(items[1].title == "Revue des références (Datums) & alignement TouchDMIS")
 }
+
+@Test func agendaParserReadsVisualOrderOfRealAgenda() {
+    // Texte tel que le rend la lecture par position (AgendaImport.pdfText) sur un vrai ordre du jour :
+    // horaire et titre sur la même ligne, durée sur la ligne d'après, colonnes de droite écartées.
+    let text = """
+    ATELIER MÉCANIQUE & MÉTROLOGIE 3D — DOCUMENT DE TEST
+    Date & Horaire Jeudi 14 mai 2026 — 09h30
+    à 10h30 (60 min)
+    Lieu Salle Méthodes / Poste
+    Déroulé de l'ordre du jour
+    Point abordé & Détails
+    09h30
+    1. Tour de table & bilan des urgences atelier
+    (5 min)
+    Point rapide sur les pièces prioritaires en attente
+    de mesure.
+    09h35
+    2. Revue des références (Datums) & alignement
+    (15 min)
+    TouchDMIS
+    Validation des faces d'appui sur le montage,
+    3-2-1 avant passage en mode automatique (DCC).
+    09h50
+    3. Stratégie de palpage & sécurité outillage
+    (15 min)
+    Vérification des dégagements autour des brides.
+    10h05
+    4. Analyse des écarts hors tolérance & dérives
+    (15 min)
+    Examen des cotes sensibles (perpendicularité, H7/H8).
+    Point abordé & Détails
+    10h20
+    5. Décisions, responsabilités & clôture
+    (10 min)
+    Attribution des actions correctives avec échéances.
+    """
+    let items = AgendaParser.parse(text)
+    #expect(items.map(\.minutes) == [5, 15, 15, 15, 10])
+    #expect(items[1].title == "Revue des références (Datums) & alignement TouchDMIS")
+    #expect(items[3].details == "Examen des cotes sensibles (perpendicularité, H7/H8).")
+}

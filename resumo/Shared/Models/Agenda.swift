@@ -210,11 +210,12 @@ enum AgendaParser {
 
             var title = head.title
             // Titre coupé sur deux lignes : la ligne suivante, courte et sans point final, le complète.
-            if let next = body.first, !isTimeOnly(next), next.split(separator: " ").count <= 3,
+            if let at = body.firstIndex(where: { !isTimeOnly($0) }), case let next = body[at],
+               next.split(separator: " ").count <= 3,
                !next.hasSuffix("."), !title.hasSuffix("."), title.count > 25,
                next.first.map({ $0.isUppercase }) == true {
                 title += " " + next
-                body.removeFirst()
+                body.remove(at: at)
             }
             var minutes = duration(in: [title] + before + body.filter(isTimeOnly))
             title = cleanTitle(stripDurations(title))
@@ -367,7 +368,7 @@ enum AgendaParser {
     }
 
     /// En-têtes et pieds de page d'un document : date, lieu, référence, « Page 1 of 2 », titres de colonnes…
-    private static let headerPrefixes = ["ordre du jour", "agenda", "gündem", "points à aborder", "référence dossier",
+    private static let headerPrefixes = ["ordre du jour", "point abordé", "déroulé", "agenda", "gündem", "points à aborder", "référence dossier",
                                          "document de travail", "durée totale"]
     /// Champs d'en-tête suivis d'une valeur (« Lieu : Salle B », « Date & Horaire Jeudi… ») ; « Date de livraison » reste un point.
     private static let fieldPattern = #"^(?i:date|horaires?|heure|lieu|salle|r[ée]f[ée]rence|r[ée]f\.|animateur|anim[ée] par|r[ée]dig[ée] par|participants|invit[ée]s|destinataires|diffusion|objet|version|tarih|saat|yer|kat[ıi]l[ıi]mc[ıi]lar|location|attendees|time)\b\s*(?:[:&/–—-]|\s+\p{Lu}|\s+\d)"#
